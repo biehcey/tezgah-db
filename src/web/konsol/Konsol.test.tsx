@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { TABS_VERSION, type SavedTabs } from '../../core/konsol-sekmeleri';
@@ -132,6 +132,69 @@ describe('Konsol sekmeleri: şerit', () => {
 
     await pickTarget(user, 'Canlı');
     expect(tabs().map(tabTitle)).toEqual(['Canlı / app']);
+  });
+});
+
+describe('Konsol sekmeleri: sağ tık menüsü ve kısayollar', () => {
+  const three = () => saved([devTab('s1', 'SELECT 1'), prodTab('s2', 'SELECT 2'), devTab('s3', 'SELECT 3')], 's1');
+  const menu = () => screen.getByRole('menu');
+  const item = (name: string) => within(menu()).getByRole('menuitem', { name: new RegExp(`^${name}`) });
+
+  it('sekmeye sağ tıklanınca kapatma menüsü açılır; uçtaki sekmede o yönü kapatan öğe pasif', async () => {
+    await setup(three());
+    fireEvent.contextMenu(tabs()[0]!);
+    expect(within(menu()).getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
+      'KapatAlt+W',
+      'Diğer sekmeleri kapat',
+      'Tüm sekmeleri kapat',
+      'Soldaki sekmeleri kapat',
+      'Sağdaki sekmeleri kapat',
+    ]);
+    expect(item('Soldaki')).toBeDisabled();
+    expect(item('Sağdaki')).toBeEnabled();
+  });
+
+  it('“Diğer sekmeleri kapat” yalnızca sağ tıklanan sekmeyi bırakır ve onu aktif yapar', async () => {
+    const { user } = await setup(three());
+    fireEvent.contextMenu(tabs()[1]!);
+    await user.click(item('Diğer sekmeleri kapat'));
+    expect(tabs().map(tabTitle)).toEqual(['Canlı / app']);
+    expect(editorScript()).toBe('SELECT 2');
+  });
+
+  it('“Sağdaki”, “Soldaki” ve “Tüm sekmeleri kapat”', async () => {
+    const { user } = await setup(three());
+    fireEvent.contextMenu(tabs()[1]!);
+    await user.click(item('Sağdaki'));
+    expect(tabs()).toHaveLength(2);
+    fireEvent.contextMenu(tabs()[1]!);
+    await user.click(item('Soldaki'));
+    expect(tabs().map(tabTitle)).toEqual(['Canlı / app']);
+    fireEvent.contextMenu(tabs()[0]!);
+    await user.click(item('Tüm sekmeleri kapat'));
+    expect(within(strip()).queryAllByRole('tab')).toHaveLength(0);
+  });
+
+  it('orta tık sekmeyi kapatır; Alt+tık × diğerlerini kapatır', async () => {
+    const { user } = await setup(three());
+    fireEvent(tabs()[2]!, new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+    expect(tabs()).toHaveLength(2);
+    await user.keyboard('{Alt>}');
+    await user.click(within(strip()).getAllByRole('button', { name: /sekmesini kapat/ })[1]!);
+    await user.keyboard('{/Alt}');
+    expect(tabs().map(tabTitle)).toEqual(['Canlı / app']);
+  });
+
+  it('Alt+→ / Alt+← editördeyken de sekme değiştirir (uçlarda sarar); Alt+W aktif sekmeyi kapatır', async () => {
+    const { user } = await setup(three());
+    await user.click(screen.getByRole('textbox', { name: /SQL/ }));
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{Alt>}{ArrowLeft}{ArrowLeft}{/Alt}');
+    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{Alt>}w{/Alt}');
+    expect(tabs()).toHaveLength(2);
+    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true');
   });
 });
 

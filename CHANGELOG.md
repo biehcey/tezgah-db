@@ -1,5 +1,10 @@
 # Sürüm notları
 
+## Yayınlanmamış
+
+- Sekme şeridi: sağ tık menüsü (Kapat, Diğer sekmeleri kapat, Tüm sekmeleri kapat, Soldaki/Sağdaki sekmeleri kapat); orta tık sekmeyi, × düğmesine Alt+tık diğer sekmeleri kapatır. Bekleyen değişikliği olan Tablo sekmesi kapanacaksa önce sorulur.
+- Sekme kısayolları: Alt+W aktif sekmeyi kapatır; Alt+←/→ (macOS'ta ⌃←/→) önceki/sonraki sekmeye geçer. Kısayol sayfasında yeni "Sekmeler" grubu.
+
 ## 0.5.1
 
 - Grid'de Ctrl/Cmd+Shift+C kısayolu kaldırıldı: Chrome bu tuşu öğe incelemeye (DevTools) ayırıyor ve sayfaya iletmiyor. Başlıklı TSV sağ tık → **Kopyala** alt menüsünde kalır; Ctrl/Cmd+C başlıksız TSV kopyalamaya devam eder.

@@ -3,6 +3,7 @@ import {
   SHORTCUTS,
   SHORTCUT_GROUPS,
   ariaKeyShortcuts,
+  chordsOf,
   gridCopyShortcut,
   historyShortcut,
   navigatorShortcut,
@@ -10,8 +11,10 @@ import {
   scriptShortcut,
   shortcutText,
   shortcutsPageShortcut,
+  tabShortcut,
   tableShortcut,
   type KeyChord,
+  type Platform,
   type ShortcutId,
   type ShortcutKey,
 } from './kisayollar';
@@ -134,14 +137,14 @@ describe('shortcutText: katalogdaki kısayolun platformdaki yazılışı', () =>
     expect(ariaKeyShortcuts(id, platform)).toBe(expected);
   });
 
-  it('her kısayolun kimliği tek, açıklaması dolu ve grubu beş gruptan biri', () => {
+  it('her kısayolun kimliği tek, açıklaması dolu ve grubu altı gruptan biri', () => {
     const ids = SHORTCUTS.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const s of SHORTCUTS) {
       expect(s.aciklama).not.toBe('');
       expect(SHORTCUT_GROUPS).toContain(s.grup);
     }
-    expect(SHORTCUT_GROUPS).toEqual(['Genel', 'Editör', 'Grid', 'Tablo sekmesi', 'Palet']);
+    expect(SHORTCUT_GROUPS).toEqual(['Genel', 'Sekmeler', 'Editör', 'Grid', 'Tablo sekmesi', 'Palet']);
   });
 });
 
@@ -204,5 +207,47 @@ describe('shortcutsPageShortcut: ? kısayol sayfası', () => {
     ['/ değil', key({ key: '/', code: 'Slash' }), false],
   ] as const)('%s', (_, k, expected) => {
     expect(shortcutsPageShortcut(k)).toBe(expected);
+  });
+});
+
+describe('tabShortcut: sekmeyi kapat, önceki/sonraki sekme', () => {
+  it.each<[string, Partial<ShortcutKey>, Platform, ReturnType<typeof tabShortcut>]>([
+    ['Alt+W', { key: 'w', code: 'KeyW', alt: true }, 'diger', 'kapat'],
+    ['macOS ⌥W (key ∑ olur)', { key: '∑', code: 'KeyW', alt: true }, 'mac', 'kapat'],
+    ['AltGr+W kapatmaz (karakter yazar)', { key: 'w', code: 'KeyW', ctrl: true, alt: true, altGraph: true }, 'diger', null],
+    ['Ctrl+Alt+W değil', { key: 'w', code: 'KeyW', ctrl: true, alt: true }, 'diger', null],
+    ['Alt+Shift+W değil', { key: 'W', code: 'KeyW', alt: true, shift: true }, 'diger', null],
+    ['Alt+→', { key: 'ArrowRight', code: 'ArrowRight', alt: true }, 'diger', 'sonraki'],
+    ['Alt+←', { key: 'ArrowLeft', code: 'ArrowLeft', alt: true }, 'diger', 'onceki'],
+    ['Alt+Shift+← (seçim) değil', { key: 'ArrowLeft', code: 'ArrowLeft', alt: true, shift: true }, 'diger', null],
+    ['macOS ⌃→', { key: 'ArrowRight', code: 'ArrowRight', ctrl: true }, 'mac', 'sonraki'],
+    ['macOS ⌃←', { key: 'ArrowLeft', code: 'ArrowLeft', ctrl: true }, 'mac', 'onceki'],
+    ['macOS ⌥← kelime atlar, sekme değiştirmez', { key: 'ArrowLeft', code: 'ArrowLeft', alt: true }, 'mac', null],
+    ['Ctrl+→ (Windows: kelime atlar) değil', { key: 'ArrowRight', code: 'ArrowRight', ctrl: true }, 'diger', null],
+  ])('%s', (_, k, platform, expected) => {
+    expect(tabShortcut(key(k), platform)).toBe(expected);
+  });
+
+  it.each([
+    ['sekmeyiKapat', 'diger', 'Alt+W', 'Alt+W'],
+    ['sekmeyiKapat', 'mac', '⌥W', 'Alt+W'],
+    ['sonrakiSekme', 'diger', 'Alt+→', 'Alt+ArrowRight'],
+    ['sonrakiSekme', 'mac', '⌃→', 'Control+ArrowRight'],
+    ['oncekiSekme', 'mac', '⌃←', 'Control+ArrowLeft'],
+  ] as const)('katalog: %s, %s → %s', (id, platform, text, aria) => {
+    expect(shortcutText(id, platform)).toBe(text);
+    expect(ariaKeyShortcuts(id, platform)).toBe(aria);
+  });
+
+  it('katalogdaki tuşlar eşleyiciyle tutarlı (iki platformda)', () => {
+    const beklenen = { sekmeyiKapat: 'kapat', sonrakiSekme: 'sonraki', oncekiSekme: 'onceki' } as const;
+    for (const platform of ['mac', 'diger'] as const) {
+      for (const [id, eylem] of Object.entries(beklenen) as [keyof typeof beklenen, string][]) {
+        for (const c of chordsOf(id, platform)) {
+          const e = key({ key: c.key, code: /^[A-Z]$/.test(c.key) ? `Key${c.key}` : c.key, ctrl: !!c.ctrl, alt: !!c.alt, shift: !!c.shift });
+          expect(tabShortcut(e, platform)).toBe(eylem);
+        }
+      }
+    }
   });
 });

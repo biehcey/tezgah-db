@@ -4,9 +4,20 @@ import { Onay } from '../ortak/Onay';
 import { Dugme } from '../ortak/Dugme';
 import { Rozet } from '../ortak/Rozet';
 import type { SekmeDurumu } from '../ortak/DurumCubugu';
-import { modalOpen } from '../ortak/pencere';
+import { MENU_SEPARATOR, Menu, type MenuEntry, type MenuPosition } from '../ortak/Menu';
+import { PLATFORM, kisayol, modalOpen } from '../ortak/pencere';
 import type { Connection } from '../../core/baglanti';
-import { sessionTabs, type ConsoleState, type OpenTab, type SessionTab, type TabTarget } from '../../core/konsol-sekmeleri';
+import { shortcutKey, tabShortcut, type ShortcutId } from '../../core/kisayollar';
+import {
+  neighborTab,
+  sessionTabs,
+  tabsToClose,
+  type CloseScope,
+  type ConsoleState,
+  type OpenTab,
+  type SessionTab,
+  type TabTarget,
+} from '../../core/konsol-sekmeleri';
 import type { HistoryEntry } from '../../core/gecmis-filtresi';
 import type { TableFilter } from '../../core/tablo-sayfasi';
 import { GecmisPaneli } from '../gecmis/GecmisPaneli';
@@ -20,7 +31,8 @@ interface Props {
   connections: readonly Connection[];
   onActivate: (id: string) => void;
   onNew: () => void;
-  onClose: (id: string) => void;
+  /** Sekmeleri birlikte kapatır; aktif sekme kapanırsa `keep` (sağ tıklanan sekme) kalıyorsa o aktif olur. */
+  onClose: (ids: readonly string[], keep: string) => void;
   onScriptChange: (id: string, script: string) => void;
   /** Tablo sekmesinde uygulanan `WHERE` / `ORDER BY`. */
   onTableFilterChange: (id: string, filter: TableFilter) => void;
@@ -71,6 +83,30 @@ function tabTitle(tab: OpenTab, target: ReturnType<typeof resolveTarget>): { ad:
   return tab.tur === 'tablo' ? { ad: tab.tablo, ipucu: `${hedef} · ${tab.sema}.${tab.tablo}` } : { ad: hedef, ipucu: hedef };
 }
 
+/** Birlikte kapatılacak sekmeler ve kapanırsa aktif olacak (sağ tıklanan) sekme. */
+interface Closing {
+  ids: readonly string[];
+  keep: string;
+}
+
+/** Sekmenin sağ tık menüsü (IntelliJ'deki gibi); kapatacak sekmesi olmayan öğe pasiftir. */
+function tabMenuItems(state: ConsoleState, id: string, close: (id: string, scope: CloseScope) => void): MenuEntry[] {
+  const entry = (label: string, scope: CloseScope, shortcut?: ShortcutId): MenuEntry => ({
+    label,
+    shortcut,
+    disabled: tabsToClose(state, id, scope).length === 0,
+    onSelect: () => close(id, scope),
+  });
+  return [
+    entry('Kapat', 'bu', 'sekmeyiKapat'),
+    entry('Diğer sekmeleri kapat', 'digerleri'),
+    entry('Tüm sekmeleri kapat', 'tumu'),
+    MENU_SEPARATOR,
+    entry('Soldaki sekmeleri kapat', 'soldakiler'),
+    entry('Sağdaki sekmeleri kapat', 'sagdakiler'),
+  ];
+}
+
 /**
  * Sekmeli konsol (ADR-0003): hedef başlığının üstünde sekme şeridi; her konsol sekmesi bir Script
  * editörüdür ve kendi çalıştırma oturumunu tutar. Tüm sekmeler açık kalır, yalnızca aktif olan
@@ -107,8 +143,11 @@ export function Konsol({
   const activeTarget = resolveTarget(state.tabs.find((t) => t.id === state.active)?.hedef ?? null, connections);
   /** Tablo sekmesi başına bekleyen değişiklik sayısı; diske yazılmaz. */
   const [pending, setPending] = useState<Readonly<Record<string, number>>>({});
-  /** Bekleyen değişikliği olduğu için kapatılmadan önce sorulan sekme. */
-  const [closing, setClosing] = useState<string | null>(null);
+  /** Bekleyen değişikliği olan sekme içerdiği için kapatılmadan önce sorulan sekmeler. */
+  const [closing, setClosing] = useState<Closing | null>(null);
+  /** Sekmenin sağ tık menüsü. */
+  const [menu, setMenu] = useState<(MenuPosition & { id: string; key: number }) | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
   // Sekme başına sabit geri çağrılar: sekmenin efektleri her çizimde yeniden çalışmasın.
   const lockChangers = useCallbacksById((id: string, reason: string | null) => onTargetLockChange(id, reason));
   const pendingChangers = useCallbacksById((id: string, count: number) =>
@@ -119,8 +158,39 @@ export function Konsol({
     }),
   );
   const durumChangers = useCallbacksById((id: string, durum: SekmeDurumu) => onSekmeDurumu(id, durum));
-  const requestClose = (id: string) => ((pending[id] ?? 0) > 0 ? setClosing(id) : onClose(id));
-  const closingTab = closing ? state.tabs.find((t) => t.id === closing) : undefined;
+  const requestClose = (id: string, scope: CloseScope) => {
+    const ids = tabsToClose(state, id, scope);
+    if (ids.length === 0) return;
+    if (ids.some((i) => (pending[i] ?? 0) > 0)) setClosing({ ids, keep: id });
+    else onClose(ids, id);
+  };
+  const latestRequestClose = useRef(requestClose);
+  latestRequestClose.current = requestClose;
+  const latestState = useRef(state);
+  latestState.current = state;
+
+  // Alt+W / Alt+←→ (macOS ⌃←→): editörün ve grid'in kendi tuşlarından önce, yakalama evresinde.
+  useEffect(() => {
+    if (hidden) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (modalOpen()) return;
+      const action = tabShortcut(shortcutKey(e), PLATFORM);
+      if (!action) return;
+      const current = latestState.current;
+      if (!current.active) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (action === 'kapat') return latestRequestClose.current(current.active, 'bu');
+      const next = neighborTab(current, action === 'sonraki' ? 1 : -1);
+      if (next) onActivate(next);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [hidden, onActivate]);
+
+  const menuTab = menu ? state.tabs.find((t) => t.id === menu.id) : undefined;
+  const closingTabs = closing ? state.tabs.filter((t) => closing.ids.includes(t.id) && (pending[t.id] ?? 0) > 0) : [];
+  const closingCount = closingTabs.reduce((sum, t) => sum + (pending[t.id] ?? 0), 0);
   return (
     <div className="konsol" hidden={hidden}>
       <div className="konsol-seridi">
@@ -139,6 +209,15 @@ export function Konsol({
                   className="konsol-sekmesi-adi"
                   title={ipucu}
                   onClick={() => onActivate(tab.id)}
+                  onAuxClick={(e) => {
+                    if (e.button !== 1) return;
+                    e.preventDefault();
+                    requestClose(tab.id, 'bu');
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setMenu((m) => ({ x: e.clientX, y: e.clientY, id: tab.id, key: (m?.key ?? 0) + 1 }));
+                  }}
                 >
                   <span
                     className="sekme-rengi"
@@ -162,8 +241,8 @@ export function Konsol({
                   ikon
                   className="sekme-kapat"
                   aria-label={`${title} sekmesini kapat`}
-                  title="Sekmeyi kapat"
-                  onClick={() => requestClose(tab.id)}
+                  title={`Sekmeyi kapat (${kisayol('sekmeyiKapat')}; Alt+tık: diğerlerini kapat)`}
+                  onClick={(e) => requestClose(tab.id, e.altKey ? 'digerleri' : 'bu')}
                 >
                   <X aria-hidden="true" />
                 </Dugme>
@@ -238,14 +317,28 @@ export function Konsol({
           </GecmisCekmecesi>
         )}
       </div>
-      {closingTab?.tur === 'tablo' && (
+      {menu && menuTab && (
+        <Menu
+          key={menu.key}
+          x={menu.x}
+          y={menu.y}
+          label={`${tabTitle(menuTab, resolveTarget(menuTab.hedef, connections)).ad} sekmesi`}
+          items={tabMenuItems(state, menu.id, requestClose)}
+          onClose={closeMenu}
+        />
+      )}
+      {closing && closingTabs.length > 0 && (
         <Onay
-          title={`“${closingTab.tablo}” sekmesi kapatılsın mı?`}
-          description={`${pending[closingTab.id] ?? 0} bekleyen değişiklik uygulanmadı; sekme kapanınca kaybolur.`}
+          title={
+            closingTabs.length === 1 && closingTabs[0]!.tur === 'tablo'
+              ? `“${closingTabs[0]!.tablo}” sekmesi kapatılsın mı?`
+              : `${closing.ids.length} sekme kapatılsın mı?`
+          }
+          description={`${closingCount} bekleyen değişiklik uygulanmadı; ${closing.ids.length === 1 ? 'sekme kapanınca' : 'sekmeler kapanınca'} kaybolur.`}
           confirmLabel="Kapat"
           onConfirm={async () => {
             setClosing(null);
-            onClose(closingTab.id);
+            onClose(closing.ids, closing.keep);
           }}
           onCancel={() => setClosing(null)}
         />

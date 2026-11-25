@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Connection } from '../../core/baglanti';
@@ -412,6 +412,23 @@ describe('Tablo sekmesi: kapatma', () => {
     await user.click(screen.getByRole('button', { name: 'users sekmesini kapat' }));
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Kapat' }));
     expect(screen.queryByRole('region', { name: 'public.users tablosu' })).not.toBeInTheDocument();
+  });
+
+  it('sağ tık menüsüyle toplu kapatmada bekleyen değişikliği olan sekme varsa önce sorulur; vazgeçilirse hiçbiri kapanmaz', async () => {
+    const { user } = await setup();
+    await editName(user, 0, 'Veli');
+    const tabs = () => within(screen.getByRole('tablist', { name: 'Konsol sekmeleri' })).getAllByRole('tab');
+    fireEvent.contextMenu(tabs()[0]!);
+    await user.click(screen.getByRole('menuitem', { name: 'Tüm sekmeleri kapat' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('1 bekleyen değişiklik');
+    await user.click(within(dialog).getByRole('button', { name: 'Vazgeç' }));
+    expect(tabs()).toHaveLength(2);
+
+    fireEvent.contextMenu(tabs()[0]!);
+    await user.click(screen.getByRole('menuitem', { name: 'Tüm sekmeleri kapat' }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Kapat' }));
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   });
 
   it('bekleyen değişiklik yoksa sekme sorulmadan kapanır', async () => {

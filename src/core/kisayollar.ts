@@ -9,7 +9,7 @@
 export type Platform = 'mac' | 'diger';
 
 /** Kısayol sayfasındaki gruplar, sırasıyla. */
-export const SHORTCUT_GROUPS = ['Genel', 'Editör', 'Grid', 'Tablo sekmesi', 'Palet'] as const;
+export const SHORTCUT_GROUPS = ['Genel', 'Sekmeler', 'Editör', 'Grid', 'Tablo sekmesi', 'Palet'] as const;
 export type ShortcutGroup = (typeof SHORTCUT_GROUPS)[number];
 
 /** Tek tuş vuruşu. `mod`: macOS'ta Cmd, diğerlerinde Ctrl; `ctrl`: her platformda Ctrl. */
@@ -28,6 +28,8 @@ export interface Shortcut {
   aciklama: string;
   /** Eşdeğer vuruşlar (ör. F3 ya da Cmd+G); metinde ` / ` ile ayrılır. */
   tuslar: readonly KeyChord[];
+  /** macOS'ta farklıysa oradaki vuruşlar (ör. ⌥← kelime atladığı için ⌃←). */
+  tuslarMac?: readonly KeyChord[];
 }
 
 const chord = (key: string, mods: Omit<KeyChord, 'key'> = {}): KeyChord => ({ ...mods, key });
@@ -38,6 +40,10 @@ export const SHORTCUTS = [
   { id: 'gezgin', grup: 'Genel', aciklama: 'Gezgini göster/gizle', tuslar: [chord('B', MOD)] },
   { id: 'gecmis', grup: 'Genel', aciklama: 'Sorgu geçmişi', tuslar: [chord('E', { mod: true, alt: true })] },
   { id: 'kisayollar', grup: 'Genel', aciklama: 'Kısayollar', tuslar: [chord('?')] },
+
+  { id: 'sekmeyiKapat', grup: 'Sekmeler', aciklama: 'Sekmeyi kapat (orta tık da kapatır)', tuslar: [chord('W', { alt: true })] },
+  { id: 'sonrakiSekme', grup: 'Sekmeler', aciklama: 'Sonraki sekme', tuslar: [chord('ArrowRight', { alt: true })], tuslarMac: [chord('ArrowRight', { ctrl: true })] },
+  { id: 'oncekiSekme', grup: 'Sekmeler', aciklama: 'Önceki sekme', tuslar: [chord('ArrowLeft', { alt: true })], tuslarMac: [chord('ArrowLeft', { ctrl: true })] },
 
   { id: 'calistir', grup: 'Editör', aciklama: 'Seçimi ya da imleçteki ifadeyi çalıştır', tuslar: [chord('Enter', MOD)] },
   { id: 'dene', grup: 'Editör', aciklama: 'Seçimi ya da imleçteki ifadeyi dene (her zaman geri al)', tuslar: [chord('Enter', { mod: true, shift: true })] },
@@ -68,8 +74,8 @@ export const SHORTCUTS = [
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
 
 const KEY_NAMES: Record<Platform, Record<string, string>> = {
-  mac: { Enter: '↵', Escape: 'Esc', ' ': 'Space', ArrowUp: '↑', ArrowDown: '↓' },
-  diger: { Enter: 'Enter', Escape: 'Esc', ' ': 'Space', ArrowUp: '↑', ArrowDown: '↓' },
+  mac: { Enter: '↵', Escape: 'Esc', ' ': 'Space', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' },
+  diger: { Enter: 'Enter', Escape: 'Esc', ' ': 'Space', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' },
 };
 
 /** Tek vuruşun yazılışı: macOS'ta `⌃⌥⇧⌘` sırasıyla bitişik, diğerlerinde `Ctrl+Alt+Shift+`. */
@@ -86,10 +92,16 @@ export function shortcutById(id: ShortcutId): Shortcut {
   return SHORTCUTS.find((s) => s.id === id)!;
 }
 
+/** Kısayolun platformdaki vuruşları. */
+export function chordsOf(id: ShortcutId, platform: Platform): readonly KeyChord[] {
+  const s = shortcutById(id);
+  return (platform === 'mac' && s.tuslarMac) || s.tuslar;
+}
+
 /** `aria-keyshortcuts` değeri: `Control+Alt+Shift+Enter` biçiminde, eşdeğer vuruşlar boşlukla. */
 export function ariaKeyShortcuts(id: ShortcutId, platform: Platform): string {
-  return shortcutById(id)
-    .tuslar.map((c) => {
+  return chordsOf(id, platform)
+    .map((c) => {
       const mods = [c.ctrl || (c.mod && platform === 'diger') ? 'Control' : null, c.alt ? 'Alt' : null, c.shift ? 'Shift' : null];
       if (c.mod && platform === 'mac') mods.push('Meta');
       return [...mods.filter(Boolean), c.key === ' ' ? 'Space' : c.key].join('+');
@@ -99,8 +111,8 @@ export function ariaKeyShortcuts(id: ShortcutId, platform: Platform): string {
 
 /** Katalogdaki kısayolun platformdaki metni; eşdeğer vuruşlar ` / ` ile. */
 export function shortcutText(id: ShortcutId, platform: Platform): string {
-  return shortcutById(id)
-    .tuslar.map((c) => chordText(c, platform))
+  return chordsOf(id, platform)
+    .map((c) => chordText(c, platform))
     .join(' / ');
 }
 
@@ -159,6 +171,23 @@ export function rowViewShortcut(e: ShortcutKey, open: boolean): 'ac' | 'kapat' |
 export function gridCopyShortcut(e: ShortcutKey): 'tsv' | null {
   if (!(e.ctrl || e.meta) || e.alt || e.altGraph || e.shift || e.key.toLowerCase() !== 'c') return null;
   return 'tsv';
+}
+
+export type TabShortcut = 'kapat' | 'sonraki' | 'onceki';
+
+/**
+ * Sekme şeridi: Alt+W aktif sekmeyi kapatır (Ctrl+F4 ve Ctrl/Cmd+W tarayıcıya ayrılmıştır); Alt+←/→
+ * önceki/sonraki sekmeye geçer, macOS'ta ⌃←/→ (⌥← kelime atlar). Alt ile `key` klavyeye göre
+ * değiştiğinden W `code` ile tanınır; Windows'un AltGr'si (Ctrl+Alt) kısayol değildir.
+ */
+export function tabShortcut(e: ShortcutKey, platform: Platform): TabShortcut | null {
+  if (e.shift || e.meta || e.altGraph) return null;
+  if (e.alt && !e.ctrl && e.code === 'KeyW') return 'kapat';
+  const arrowMod = platform === 'mac' ? e.ctrl && !e.alt : e.alt && !e.ctrl;
+  if (!arrowMod) return null;
+  if (e.key === 'ArrowRight') return 'sonraki';
+  if (e.key === 'ArrowLeft') return 'onceki';
+  return null;
 }
 
 /** Ctrl/Cmd+B: kenar çubuğundaki gezgini gizler/açar. Alt ile `key` klavyeye göre değişir; `code` değişmez. */
