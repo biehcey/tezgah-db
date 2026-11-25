@@ -212,11 +212,6 @@ export function activateTab(state: ConsoleState, id: string): ConsoleState {
   return state.tabs.some((t) => t.id === id) ? { ...state, active: id } : state;
 }
 
-/** Aktif sekme kapanırsa sağındaki, yoksa solundaki aktif olur. */
-export function closeTab(state: ConsoleState, id: string): ConsoleState {
-  return closeTabs(state, [id], id);
-}
-
 /** Sekme şeridinin sağ tık menüsündeki kapatma eylemleri (IntelliJ'deki gibi). */
 export type CloseScope = 'bu' | 'digerleri' | 'tumu' | 'soldakiler' | 'sagdakiler';
 
@@ -240,19 +235,39 @@ export function tabsToClose(state: ConsoleState, id: string, scope: CloseScope):
 }
 
 /**
- * Sekmeleri birlikte kapatır. Aktif sekme kalırsa aktif kalır; kapanırsa `keep` (sağ tıklanan sekme)
- * kalıyorsa o, yoksa aktif sekmenin sağındaki ilk kalan, o da yoksa solundaki ilk kalan aktif olur.
+ * Sekmeleri birlikte kapatır. Aktif sekme kalırsa aktif kalır; kapanırsa `anchor` (sağ tıklanan
+ * sekme) kalıyorsa o, yoksa aktif sekmenin sağındaki ilk kalan, o da yoksa solundaki ilk kalan aktif
+ * olur. Tek sekme kapatılırken `anchor` kendisidir: aktifse sağındaki, yoksa solundaki aktif olur.
  */
-export function closeTabs(state: ConsoleState, ids: readonly string[], keep: string): ConsoleState {
+export function closeTabs(state: ConsoleState, ids: readonly string[], anchor: string): ConsoleState {
   const closing = new Set(ids);
   if (!state.tabs.some((t) => closing.has(t.id))) return state;
   const tabs = state.tabs.filter((t) => !closing.has(t.id));
   if (state.active === null || !closing.has(state.active)) return { tabs, active: state.active };
-  if (tabs.some((t) => t.id === keep)) return { tabs, active: keep };
+  if (tabs.some((t) => t.id === anchor)) return { tabs, active: anchor };
   const at = state.tabs.findIndex((t) => t.id === state.active);
   const right = state.tabs.slice(at + 1).find((t) => !closing.has(t.id));
   const left = state.tabs.slice(0, at).findLast((t) => !closing.has(t.id));
   return { tabs, active: (right ?? left)?.id ?? null };
+}
+
+/**
+ * Kapatmadan önce sorulacak soru: kapanacaklar arasında bekleyen değişikliği olan Tablo sekmesi
+ * yoksa `null` (konsol sekmesinin açık transaction'ı sorulmadan geri alınır, ADR-0002).
+ * `pending`: Tablo sekmesi başına bekleyen değişiklik sayısı.
+ */
+export function closePrompt(
+  state: ConsoleState,
+  ids: readonly string[],
+  pending: Readonly<Record<string, number>>,
+): { title: string; description: string } | null {
+  const total = ids.reduce((sum, id) => sum + (pending[id] ?? 0), 0);
+  if (total === 0) return null;
+  const only = ids.length === 1 ? state.tabs.find((t) => t.id === ids[0]) : undefined;
+  return {
+    title: only?.tur === 'tablo' ? `“${only.tablo}” sekmesi kapatılsın mı?` : `${ids.length} sekme kapatılsın mı?`,
+    description: `${total} bekleyen değişiklik uygulanmadı; ${ids.length === 1 ? 'sekme kapanınca' : 'sekmeler kapanınca'} kaybolur.`,
+  };
 }
 
 /** Aktif sekmenin sağındaki (`1`) ya da solundaki (`-1`) sekme; uçlarda başa/sona sarar. */

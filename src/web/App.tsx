@@ -917,7 +917,7 @@ export function App() {
           connections={connections ?? []}
           onActivate={(id) => setKonsol((k) => activateTab(k, id))}
           onNew={() => setKonsol((k) => openConsoleTab(k, newTabId(), activeTab?.hedef ?? null))}
-          onClose={(ids, keep) => setKonsol((k) => closeTabs(k, ids, keep))}
+          onClose={(ids, anchor) => setKonsol((k) => closeTabs(k, ids, anchor))}
           onScriptChange={changeTabScript}
           onTableFilterChange={changeTableFilter}
           onToggleWriteMode={toggleTabWriteMode}

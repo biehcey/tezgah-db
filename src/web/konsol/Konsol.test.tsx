@@ -154,6 +154,15 @@ describe('Konsol sekmeleri: sağ tık menüsü ve kısayollar', () => {
     expect(item('Sağdaki')).toBeEnabled();
   });
 
+  it('menü açıkken sekme kısayolları çalışmaz', async () => {
+    const { user } = await setup(three());
+    fireEvent.contextMenu(tabs()[2]!);
+    await user.keyboard('{Alt>}w{/Alt}');
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    expect(tabs()).toHaveLength(3);
+    expect(tabs()[0]).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('“Diğer sekmeleri kapat” yalnızca sağ tıklanan sekmeyi bırakır ve onu aktif yapar', async () => {
     const { user } = await setup(three());
     fireEvent.contextMenu(tabs()[1]!);
@@ -190,6 +199,8 @@ describe('Konsol sekmeleri: sağ tık menüsü ve kısayollar', () => {
     await user.click(screen.getByRole('textbox', { name: /SQL/ }));
     await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
     expect(tabs()[1]).toHaveAttribute('aria-selected', 'true');
+    // Odak yeni sekmenin editörüne geçer: yazmaya devam edilir.
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: /SQL/ }));
     await user.keyboard('{Alt>}{ArrowLeft}{ArrowLeft}{/Alt}');
     expect(tabs()[2]).toHaveAttribute('aria-selected', 'true');
     await user.keyboard('{Alt>}w{/Alt}');

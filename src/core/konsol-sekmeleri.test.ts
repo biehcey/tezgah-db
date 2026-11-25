@@ -3,7 +3,7 @@ import {
   TABS_VERSION,
   TabsFormatError,
   activateTab,
-  closeTab,
+  closePrompt,
   closeTabs,
   forgetConnection,
   neighborTab,
@@ -132,11 +132,11 @@ describe('Sekme durumu', () => {
   });
 
   it('aktif sekme kapanınca sağındaki, yoksa solundaki aktif olur; son sekme kapanınca aktif yok', () => {
-    expect(closeTab(restored(), 's2').active).toBe('s3');
-    expect(closeTab(activateTab(restored(), 's3'), 's3').active).toBe('s2');
-    expect(closeTab(restored(), 's1')).toMatchObject({ active: 's2' });
+    expect(closeTabs(restored(), ['s2'], 's2').active).toBe('s3');
+    expect(closeTabs(activateTab(restored(), 's3'), ['s3'], 's3').active).toBe('s2');
+    expect(closeTabs(restored(), ['s1'], 's1')).toMatchObject({ active: 's2' });
     let state = restored();
-    for (const id of ['s1', 's2', 's3']) state = closeTab(state, id);
+    for (const id of ['s1', 's2', 's3']) state = closeTabs(state, [id], id);
     expect(state).toEqual({ tabs: [], active: null });
   });
 
@@ -160,6 +160,19 @@ describe('Sekme durumu', () => {
     expect(closeTabs(fromS1, ['s1'], 's1').active).toBe('s2');
     expect(closeTabs(activateTab(restored(), 's3'), ['s3'], 's3').active).toBe('s2');
     expect(closeTabs(restored(), ['s1', 's2', 's3'], 's2')).toEqual({ tabs: [], active: null });
+  });
+
+  it('kapanacaklar arasında bekleyen değişikliği olan Tablo sekmesi yoksa sorulmaz; varsa başlık kapanan sekme sayısına göre', () => {
+    expect(closePrompt(restored(), ['s1', 's3'], {})).toBeNull();
+    expect(closePrompt(restored(), ['s1'], { s3: 2 })).toBeNull();
+    expect(closePrompt(restored(), ['s3'], { s3: 2 })).toEqual({
+      title: '“siparis” sekmesi kapatılsın mı?',
+      description: '2 bekleyen değişiklik uygulanmadı; sekme kapanınca kaybolur.',
+    });
+    expect(closePrompt(restored(), ['s1', 's2', 's3'], { s3: 1 })).toEqual({
+      title: '3 sekme kapatılsın mı?',
+      description: '1 bekleyen değişiklik uygulanmadı; sekmeler kapanınca kaybolur.',
+    });
   });
 
   it('sonraki/önceki sekme sıraya göre, uçlarda başa/sona sarar; sekme yoksa ya da tek sekmede değişmez', () => {

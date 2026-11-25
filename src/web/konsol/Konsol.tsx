@@ -5,10 +5,11 @@ import { Dugme } from '../ortak/Dugme';
 import { Rozet } from '../ortak/Rozet';
 import type { SekmeDurumu } from '../ortak/DurumCubugu';
 import { MENU_SEPARATOR, Menu, type MenuEntry, type MenuPosition } from '../ortak/Menu';
-import { PLATFORM, kisayol, modalOpen } from '../ortak/pencere';
+import { APPLE, PLATFORM, kisayol, modalOpen } from '../ortak/pencere';
 import type { Connection } from '../../core/baglanti';
 import { shortcutKey, tabShortcut, type ShortcutId } from '../../core/kisayollar';
 import {
+  closePrompt,
   neighborTab,
   sessionTabs,
   tabsToClose,
@@ -31,8 +32,8 @@ interface Props {
   connections: readonly Connection[];
   onActivate: (id: string) => void;
   onNew: () => void;
-  /** Sekmeleri birlikte kapatır; aktif sekme kapanırsa `keep` (sağ tıklanan sekme) kalıyorsa o aktif olur. */
-  onClose: (ids: readonly string[], keep: string) => void;
+  /** Sekmeleri birlikte kapatır; aktif sekme kapanırsa `anchor` (sağ tıklanan sekme) kalıyorsa o aktif olur (core `closeTabs`). */
+  onClose: (ids: readonly string[], anchor: string) => void;
   onScriptChange: (id: string, script: string) => void;
   /** Tablo sekmesinde uygulanan `WHERE` / `ORDER BY`. */
   onTableFilterChange: (id: string, filter: TableFilter) => void;
@@ -83,10 +84,11 @@ function tabTitle(tab: OpenTab, target: ReturnType<typeof resolveTarget>): { ad:
   return tab.tur === 'tablo' ? { ad: tab.tablo, ipucu: `${hedef} · ${tab.sema}.${tab.tablo}` } : { ad: hedef, ipucu: hedef };
 }
 
-/** Birlikte kapatılacak sekmeler ve kapanırsa aktif olacak (sağ tıklanan) sekme. */
+/** Onay bekleyen kapatma: birlikte kapanacak sekmeler, sağ tıklanan sekme ve sorulan soru. */
 interface Closing {
   ids: readonly string[];
-  keep: string;
+  anchor: string;
+  prompt: { title: string; description: string };
 }
 
 /** Sekmenin sağ tık menüsü (IntelliJ'deki gibi); kapatacak sekmesi olmayan öğe pasiftir. */
@@ -161,36 +163,48 @@ export function Konsol({
   const requestClose = (id: string, scope: CloseScope) => {
     const ids = tabsToClose(state, id, scope);
     if (ids.length === 0) return;
-    if (ids.some((i) => (pending[i] ?? 0) > 0)) setClosing({ ids, keep: id });
+    const prompt = closePrompt(state, ids, pending);
+    if (prompt) setClosing({ ids, anchor: id, prompt });
     else onClose(ids, id);
   };
-  const latestRequestClose = useRef(requestClose);
-  latestRequestClose.current = requestClose;
-  const latestState = useRef(state);
-  latestState.current = state;
+  // Klavye dinleyicisi bir kez kurulur; güncel durumu ve eylemleri buradan okur.
+  const latest = useRef({ state, requestClose, onActivate });
+  latest.current = { state, requestClose, onActivate };
+  const screens = useRef<HTMLDivElement>(null);
+  /** Klavyeyle sekme değişti: yeni sekmenin editörü (yoksa sekmenin kendisi) odak alır. */
+  const focusActive = useRef(false);
 
   // Alt+W / Alt+←→ (macOS ⌃←→): editörün ve grid'in kendi tuşlarından önce, yakalama evresinde.
+  // Açık pencere ya da menü varken çalışmaz (menüdeki Alt+W sağ tıklanan sekmeyi değil aktif sekmeyi kapatırdı).
   useEffect(() => {
     if (hidden) return;
     const onKey = (e: KeyboardEvent) => {
-      if (modalOpen()) return;
       const action = tabShortcut(shortcutKey(e), PLATFORM);
-      if (!action) return;
-      const current = latestState.current;
-      if (!current.active) return;
+      if (!action || modalOpen() || document.querySelector('[role="menu"]')) return;
+      // Alt+← tarayıcıda Geri'dir: sekme olmasa da uygulamadan çıkılmasın.
       e.preventDefault();
       e.stopPropagation();
-      if (action === 'kapat') return latestRequestClose.current(current.active, 'bu');
+      const { state: current, requestClose: close, onActivate: activate } = latest.current;
+      if (!current.active) return;
+      if (action === 'kapat') return close(current.active, 'bu');
       const next = neighborTab(current, action === 'sonraki' ? 1 : -1);
-      if (next) onActivate(next);
+      if (next && next !== current.active) {
+        focusActive.current = true;
+        activate(next);
+      }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [hidden, onActivate]);
+  }, [hidden]);
+
+  useEffect(() => {
+    if (!focusActive.current) return;
+    focusActive.current = false;
+    const shown = screens.current?.querySelector<HTMLElement>(':scope > :not([hidden]) .cm-content');
+    (shown ?? document.querySelector<HTMLElement>('.konsol-sekmesi.aktif [role="tab"]'))?.focus();
+  }, [state.active]);
 
   const menuTab = menu ? state.tabs.find((t) => t.id === menu.id) : undefined;
-  const closingTabs = closing ? state.tabs.filter((t) => closing.ids.includes(t.id) && (pending[t.id] ?? 0) > 0) : [];
-  const closingCount = closingTabs.reduce((sum, t) => sum + (pending[t.id] ?? 0), 0);
   return (
     <div className="konsol" hidden={hidden}>
       <div className="konsol-seridi">
@@ -209,6 +223,8 @@ export function Konsol({
                   className="konsol-sekmesi-adi"
                   title={ipucu}
                   onClick={() => onActivate(tab.id)}
+                  // Orta tık: Windows'ta Chrome'un otomatik kaydırması mousedown'da başlar.
+                  onMouseDown={(e) => e.button === 1 && e.preventDefault()}
                   onAuxClick={(e) => {
                     if (e.button !== 1) return;
                     e.preventDefault();
@@ -241,7 +257,7 @@ export function Konsol({
                   ikon
                   className="sekme-kapat"
                   aria-label={`${title} sekmesini kapat`}
-                  title={`Sekmeyi kapat (${kisayol('sekmeyiKapat')}; Alt+tık: diğerlerini kapat)`}
+                  title={`Sekmeyi kapat (${kisayol('sekmeyiKapat')}; ${APPLE ? '⌥' : 'Alt+'}tık: diğerlerini kapat)`}
                   onClick={(e) => requestClose(tab.id, e.altKey ? 'digerleri' : 'bu')}
                 >
                   <X aria-hidden="true" />
@@ -255,7 +271,7 @@ export function Konsol({
         </Dugme>
       </div>
       <div className="konsol-govde">
-        <div className="konsol-ekrani">
+        <div ref={screens} className="konsol-ekrani">
           {state.tabs.length === 0 && <p className="soluk kucuk bos-konsol">Açık sekme yok. “+” ile yeni bir konsol sekmesi açın.</p>}
           {state.tabs.map((tab) => {
             const target = resolveTarget(tab.hedef, connections);
@@ -327,18 +343,14 @@ export function Konsol({
           onClose={closeMenu}
         />
       )}
-      {closing && closingTabs.length > 0 && (
+      {closing && (
         <Onay
-          title={
-            closingTabs.length === 1 && closingTabs[0]!.tur === 'tablo'
-              ? `“${closingTabs[0]!.tablo}” sekmesi kapatılsın mı?`
-              : `${closing.ids.length} sekme kapatılsın mı?`
-          }
-          description={`${closingCount} bekleyen değişiklik uygulanmadı; ${closing.ids.length === 1 ? 'sekme kapanınca' : 'sekmeler kapanınca'} kaybolur.`}
+          title={closing.prompt.title}
+          description={closing.prompt.description}
           confirmLabel="Kapat"
           onConfirm={async () => {
             setClosing(null);
-            onClose(closing.ids, closing.keep);
+            onClose(closing.ids, closing.anchor);
           }}
           onCancel={() => setClosing(null)}
         />
