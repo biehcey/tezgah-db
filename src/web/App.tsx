@@ -14,7 +14,7 @@ import { asksForSshSecret, type HostKeyProblem } from '../core/ssh-tuneli';
 import { HostAnahtariKutusu } from './baglantilar/HostAnahtariKutusu';
 import {
   activateTab,
-  closeTab,
+  closeTabs,
   emptyTabs,
   forgetConnection,
   openConsoleTab,
@@ -917,7 +917,7 @@ export function App() {
           connections={connections ?? []}
           onActivate={(id) => setKonsol((k) => activateTab(k, id))}
           onNew={() => setKonsol((k) => openConsoleTab(k, newTabId(), activeTab?.hedef ?? null))}
-          onClose={(id) => setKonsol((k) => closeTab(k, id))}
+          onClose={(ids, anchor) => setKonsol((k) => closeTabs(k, ids, anchor))}
           onScriptChange={changeTabScript}
           onTableFilterChange={changeTableFilter}
           onToggleWriteMode={toggleTabWriteMode}

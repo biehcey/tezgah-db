@@ -34,6 +34,10 @@ Windows'ta AltGr, Ctrl+Alt sayılır ve karakter yazmaz. Tablo sekmesinde kısay
 | Ctrl/Cmd+K | Hızlı geçiş ve komut paleti |
 | Ctrl/Cmd+B | Gezgini göster/gizle |
 | `?` | Kısayol sayfası (bir metin alanı odakta değilken; Durum çubuğundaki **?** düğmesi de açar) |
+| Alt+W | Aktif sekmeyi kapat (Ctrl+F4 ve Ctrl/Cmd+W tarayıcıya ayrılmıştır) |
+| Alt+← / Alt+→ (macOS: ⌃← / ⌃→) | Önceki / sonraki sekme, uçlarda başa/sona sarar; editördeyken de çalışır |
+
+Sekme şeridinde sağ tık menüsü IntelliJ'deki gibi sekmeyi, diğer sekmeleri, tüm sekmeleri ya da soldaki/sağdaki sekmeleri kapatır; orta tık sekmeyi kapatır, × düğmesine Alt+tık diğer sekmeleri kapatır. Kapanacaklar arasında bekleyen değişikliği olan Tablo sekmesi varsa önce sorulur.
 
 Grid'de sağ tık → **Kopyala** alt menüsü seçimi TSV, başlıklı TSV, CSV, Markdown, JSON ya da INSERT olarak kopyalar. Tüm kısayolların listesi kısayol sayfasında ve paletteki "Kısayollar" komutundadır.
 

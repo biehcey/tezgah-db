@@ -407,6 +407,26 @@ describe('Sonuç grid’i: tam değer ve kolon genişliği', () => {
     expect(parseFloat(header.style.width)).toBe(before + 60);
     expect(parseFloat(cell(0, 1).style.width)).toBe(before + 60);
   });
+
+  it('tutamaca çift tık kolonu yüklü değerlerin en genişine sığdırır; 400 px sınırı yok', () => {
+    // Başlık 20 px; "uzun" değeri 600 px ölçülür (ilk genişlik 400'de kesilir).
+    const olc = (metin: string, baslik: boolean) => (baslik ? 20 : metin === 'uzun' ? 600 : 10);
+    render(
+      <GridOlcumu.Provider value={{ ...JSDOM_OLCUMU, metinGenisligi: olc }}>
+        <SonucGridi etiket="Sonuç 1" kolonlar={KOLONLAR} satirlar={[['1', 'uzun', null]]} toplamSatir={1} />
+      </GridOlcumu.Provider>,
+    );
+    const header = within(grid()).getAllByRole('columnheader')[1]!;
+    expect(header).toHaveStyle({ width: '400px' });
+    const handle = within(header).getByRole('separator');
+    fireEvent.pointerDown(handle, { clientX: 100, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 0, pointerId: 1 });
+    fireEvent.pointerUp(handle, { clientX: 0, pointerId: 1 });
+    expect(header).toHaveStyle({ width: '300px' });
+    fireEvent.doubleClick(handle);
+    expect(header).toHaveStyle({ width: '616px' });
+    expect(handle).toHaveAttribute('aria-valuenow', '616');
+  });
 });
 
 describe('Sonuç grid’i: düzenleyici', () => {

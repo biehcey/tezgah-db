@@ -93,6 +93,7 @@ describe('Kısayol sayfası', () => {
     expect(page).toBeInTheDocument();
     expect(within(page).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
       'Genel',
+      'Sekmeler',
       'Editör',
       'Grid',
       'Tablo sekmesi',

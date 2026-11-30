@@ -49,7 +49,7 @@ import { DurumIkonu } from './ikonlar';
 import { KilitDugmesi } from './KilitDugmesi';
 import { Dugme } from '../ortak/Dugme';
 import type { SekmeDurumu } from '../ortak/DurumCubugu';
-import { Menu, menuBelow, type MenuPosition } from '../ortak/Menu';
+import { MENU_SEPARATOR, Menu, menuBelow, type MenuPosition } from '../ortak/Menu';
 import { TASMA_MENUSU, useTasanEylemler } from '../ortak/tasma';
 import type { SecimOzeti } from '../../core/grid/secim-ozeti';
 import { OrtamRozeti, Rozet, type RozetTuru } from '../ortak/Rozet';
@@ -112,13 +112,17 @@ const AUTOCOMMIT_CONNECTION_LOST: ServerEvent = {
 const ANALYSIS_DELAY_MS = 200;
 
 const MODE_LABELS: Record<RunMode, string> = { transaction: 'Transaction', autocommit: 'Autocommit', okuma: 'Okuma', karisik: 'Karışık' };
-/** Araç çubuğunun eylemleri sırasıyla; birincil olanlar (mod rozeti dahil) hiç taşmaz. */
+/**
+ * Araç çubuğunun eylemleri; birincil olanlar (mod rozeti ve her zaman görünen "⋯" dahil) hiç
+ * taşmaz. İkincillerden önce "Tümünü dene", sonra "Tümünü çalıştır" menüye taşınır.
+ */
 const TOOLBAR_IDLE = [
-  { anahtar: 'mod', birincil: true },
   { anahtar: 'tumunuDene', birincil: false },
-  { anahtar: 'dene', birincil: true },
   { anahtar: 'tumunuCalistir', birincil: false },
   { anahtar: 'calistir', birincil: true },
+  { anahtar: 'dene', birincil: true },
+  { anahtar: TASMA_MENUSU, birincil: true },
+  { anahtar: 'mod', birincil: true },
 ] as const;
 const TOOLBAR_RUNNING = [
   { anahtar: 'mod', birincil: true },
@@ -449,103 +453,129 @@ export function ScriptEkrani({
 
   return (
     <div className="script-ekrani" hidden={hidden}>
-      <section aria-label="Hedef" className={`hedef-basligi${prod ? ' prod' : ''}${lock === 'yazma-acik' ? ' yazma-acik' : ''}`}>
-        {target ? (
-          <>
-            <span
-              className="hedef-noktasi"
-              data-testid="hedef-noktasi"
-              style={{ backgroundColor: target.connection.color ?? 'transparent' }}
-              aria-hidden="true"
-            />
-            <h2 className="hedef-adi">
-              {target.connection.name} <span className="soluk">/</span> {target.database}
-            </h2>
-            {target.connection.envTag && <OrtamRozeti etiket={target.connection.envTag} renk={target.connection.color} />}
-            <KilitDugmesi lock={lock} onToggle={onToggleWriteMode} disabled={busy} />
-          </>
-        ) : (
-          <>
-            <h2 className="hedef-adi soluk">Hedef seçilmedi</h2>
-            <span className="soluk kucuk">Soldaki gezginden bir veritabanı seçin.</span>
-          </>
-        )}
-        {target && <KatalogDugmesi catalog={catalog} onRefresh={() => onCatalog?.('yenile')} />}
-        <Dugme tur="sade" boyut="kucuk" className="hedef-degistir" onClick={onChangeTarget}>
-          hedefi değiştir <ChevronDown aria-hidden="true" />
-        </Dugme>
-        {onHistory && (
-          <Dugme tur="sade" ikon className="gecmis-dugmesi" aria-label="Sorgu geçmişi" title={`Sorgu geçmişi (${kisayol('gecmis')})`} onClick={onHistory}>
-            <History aria-hidden="true" />
-          </Dugme>
-        )}
-        <Dugme tur="sade" boyut="kucuk" className="kayit-klasoru" onClick={openHistoryFolder}>
-          Çalıştırma kayıtları klasörünü aç
-        </Dugme>
-        {folderError && (
-          <span role="alert" className="uyari kucuk">
-            {folderError}
-          </span>
-        )}
-      </section>
+      {/*
+       * Konsol araç çubuğu (tek satır): solda çalıştırma eylemleri ve mod, sağda hedef grubu.
+       * prod'da çubuk kırmızı tonlu, yazma açıkken dolu kırmızıdır.
+       */}
+      <div className={`konsol-cubugu${prod ? ' prod' : ''}${lock === 'yazma-acik' ? ' yazma-acik' : ''}`}>
+        <div className="script-cubugu" role="toolbar" aria-label="Çalıştırma" ref={toolbar}>
+          {running ? (
+            <Dugme data-eylem="iptal" tur="tehlikeli" boyut="kucuk" onClick={() => request('iptal')} disabled={run.bekleyenIstek === 'iptal'}>
+              <Square aria-hidden="true" /> İptal
+            </Dugme>
+          ) : (
+            <>
+              <Dugme {...eylemDugmesi('calistir')} tur="birincil" boyut="kucuk" onClick={() => runShortcut('calistir')}>
+                <Play aria-hidden="true" /> Çalıştır
+              </Dugme>
+              {!tasan.includes('tumunuCalistir') && (
+                <Dugme {...eylemDugmesi('tumunuCalistir')} boyut="kucuk" onClick={() => runShortcut('tumunuCalistir')}>
+                  Tümünü çalıştır
+                </Dugme>
+              )}
+              <Dugme {...eylemDugmesi('dene')} boyut="kucuk" onClick={() => runShortcut('dene')}>
+                <FlaskConical aria-hidden="true" /> Dene
+              </Dugme>
+              {!tasan.includes('tumunuDene') && (
+                <Dugme {...eylemDugmesi('tumunuDene')} boyut="kucuk" onClick={() => runShortcut('tumunuDene')}>
+                  Tümünü dene
+                </Dugme>
+              )}
+              <Dugme
+                data-eylem={TASMA_MENUSU}
+                tur="sade"
+                boyut="kucuk"
+                ikon
+                aria-label="Diğer eylemler"
+                aria-haspopup="menu"
+                title="Diğer eylemler"
+                onClick={(e) => setOverflowMenu(menuBelow(e))}
+              >
+                <Ellipsis aria-hidden="true" />
+              </Dugme>
+            </>
+          )}
+          <Rozet data-eylem="mod" tur={MODE_ROZETLERI[analysis.mod]} title="Çalıştırma modu" className={`mod-rozeti ${analysis.mod}`}>
+            {MODE_LABELS[analysis.mod]}
+          </Rozet>
+        </div>
+        <section aria-label="Hedef" className="hedef-basligi">
+          {target ? (
+            <>
+              {/* Hedefin adı seçicidir: tıklayınca hızlı geçiş açılır; klavyeyle ▾ düğmesi. */}
+              <div className="hedef-secici" title={`Hedefi değiştir (${kisayol('palet')})`} onClick={onChangeTarget}>
+                <span
+                  className="hedef-noktasi"
+                  data-testid="hedef-noktasi"
+                  style={{ backgroundColor: target.connection.color ?? 'transparent' }}
+                  aria-hidden="true"
+                />
+                <h2 className="hedef-adi">
+                  {target.connection.name} <span className="soluk">/</span> {target.database}
+                </h2>
+                <Dugme
+                  tur="sade"
+                  boyut="kucuk"
+                  ikon
+                  className="hedef-degistir"
+                  aria-label="Hedefi değiştir"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChangeTarget();
+                  }}
+                >
+                  <ChevronDown aria-hidden="true" />
+                </Dugme>
+              </div>
+              {target.connection.envTag && <OrtamRozeti etiket={target.connection.envTag} renk={target.connection.color} />}
+              <KilitDugmesi lock={lock} onToggle={onToggleWriteMode} disabled={busy} />
+            </>
+          ) : (
+            <>
+              <h2 className="hedef-adi soluk" title="Soldaki gezginden bir veritabanı seçin.">
+                Hedef seçilmedi
+              </h2>
+              <Dugme tur="sade" boyut="kucuk" className="hedef-degistir" onClick={onChangeTarget}>
+                Hedef seç <ChevronDown aria-hidden="true" />
+              </Dugme>
+            </>
+          )}
+          <span className="cubuk-ayirici" aria-hidden="true" />
+          {target && <KatalogDugmesi catalog={catalog} onRefresh={() => onCatalog?.('yenile')} />}
+          {onHistory && (
+            <Dugme tur="sade" ikon className="gecmis-dugmesi" aria-label="Sorgu geçmişi" title={`Sorgu geçmişi (${kisayol('gecmis')})`} onClick={onHistory}>
+              <History aria-hidden="true" />
+            </Dugme>
+          )}
+        </section>
+      </div>
+      {folderError && (
+        <p role="alert" className="uyari-seridi klasor-hatasi">
+          {folderError}
+        </p>
+      )}
       {analysis.mod === 'autocommit' && (
         <div role="note" aria-label="Autocommit uyarısı" className="uyari-seridi autocommit">
           <TriangleAlert aria-hidden="true" /> {analysis.transactionDisi.length} ifade anında kalıcı uygulanır, geri alınamaz
         </div>
       )}
       {runOnProd && run?.deneme && <DenemeProdUyarisi />}
-          <div className="script-cubugu" role="toolbar" aria-label="Çalıştırma" ref={toolbar}>
-            <Rozet data-eylem="mod" tur={MODE_ROZETLERI[analysis.mod]} title="Çalıştırma modu" className={`mod-rozeti ${analysis.mod}`}>
-              {MODE_LABELS[analysis.mod]}
-            </Rozet>
-            {running ? (
-              <Dugme data-eylem="iptal" tur="tehlikeli" onClick={() => request('iptal')} disabled={run.bekleyenIstek === 'iptal'}>
-                <Square aria-hidden="true" /> İptal
-              </Dugme>
-            ) : (
-              <>
-                {tasan.length > 0 && (
-                  <Dugme
-                    data-eylem={TASMA_MENUSU}
-                    tur="sade"
-                    ikon
-                    aria-label="Diğer eylemler"
-                    aria-haspopup="menu"
-                    title="Diğer eylemler"
-                    onClick={(e) => setOverflowMenu(menuBelow(e))}
-                  >
-                    <Ellipsis aria-hidden="true" />
-                  </Dugme>
-                )}
-                {!tasan.includes('tumunuDene') && (
-                  <Dugme {...eylemDugmesi('tumunuDene')} onClick={() => runShortcut('tumunuDene')}>
-                    Tümünü dene
-                  </Dugme>
-                )}
-                <Dugme {...eylemDugmesi('dene')} onClick={() => runShortcut('dene')}>
-                  <FlaskConical aria-hidden="true" /> Dene
-                </Dugme>
-                {!tasan.includes('tumunuCalistir') && (
-                  <Dugme {...eylemDugmesi('tumunuCalistir')} onClick={() => runShortcut('tumunuCalistir')}>
-                    Tümünü çalıştır
-                  </Dugme>
-                )}
-                <Dugme {...eylemDugmesi('calistir')} tur="birincil" onClick={() => runShortcut('calistir')}>
-                  <Play aria-hidden="true" /> Çalıştır
-                </Dugme>
-              </>
-            )}
-          </div>
       {overflowMenu && (
         <Menu
           x={overflowMenu.x}
           y={overflowMenu.y}
           label="Diğer eylemler"
-          items={tasan.filter((a) => a === 'tumunuDene' || a === 'tumunuCalistir').map((anahtar) => ({
-            label: anahtar === 'tumunuDene' ? 'Tümünü dene' : 'Tümünü çalıştır',
-            disabled: eylemler[anahtar].kapali,
-            onSelect: () => runShortcut(anahtar),
-          }))}
+          items={[
+            ...tasan
+              .filter((a) => a === 'tumunuDene' || a === 'tumunuCalistir')
+              .map((anahtar) => ({
+                label: anahtar === 'tumunuDene' ? 'Tümünü dene' : 'Tümünü çalıştır',
+                disabled: eylemler[anahtar].kapali,
+                onSelect: () => runShortcut(anahtar),
+              })),
+            ...(tasan.length > 0 ? [MENU_SEPARATOR] : []),
+            { label: 'Çalıştırma kayıtları klasörünü aç', onSelect: openHistoryFolder },
+          ]}
           onClose={closeOverflowMenu}
         />
       )}

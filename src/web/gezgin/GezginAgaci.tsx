@@ -104,6 +104,9 @@ const schemasOf = (id: string, db: string) => `${id}${SEP}${db}`;
  * açmak hedefe bağlanır; şemayı açmak katalogu ister. Görünür olmayan şemalar tek satırda toplanır.
  * Arama yalnızca bilinen (yüklenmiş) düğümlerde yapılır; hiçbir şey yüklemez, hiçbir yere bağlanmaz.
  */
+/** Ağaç satırlarının ana düğmeleri (ok tuşlarıyla gezilenler), görünen sırayla. */
+const AGAC_SATIRI = '.klasor-basligi, .baglanti-satiri, .veritabani-adi, .sema-adi, .tablo-adi';
+
 export function GezginAgaci(props: Props) {
   const { connections, folders, selectedId, reveal, onRevealed, onFolderMenu, onMove, onSelect, catalogs } = props;
   const api = useApi();
@@ -316,8 +319,26 @@ export function GezginAgaci(props: Props) {
   };
 
   const empty = search !== null && search.gorunen.size === 0;
+  /**
+   * Satırlar arasında ↑/↓ (aramadan ↓ ilk satıra), Home/End: odak görünen sıradaki bir önceki ya
+   * da sonraki satırın ana düğmesine geçer. Satırın ikincil düğmeleri (⭐, göz, ⋯) atlanır.
+   */
+  const onRowKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || !['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+    const from = e.target as HTMLElement;
+    const inSearch = from.matches('.gezgin-arama input');
+    if (!inSearch && !from.matches(AGAC_SATIRI)) return;
+    if (inSearch && e.key !== 'ArrowDown') return;
+    const rows = [...(rootRef.current?.querySelectorAll<HTMLElement>(AGAC_SATIRI) ?? [])];
+    const at = rows.indexOf(from);
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : e.key === 'ArrowDown' ? at + 1 : at - 1;
+    const next = rows[Math.max(0, Math.min(rows.length - 1, to))];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+  };
   return (
-    <div ref={rootRef}>
+    <div ref={rootRef} onKeyDown={onRowKeyDown}>
       <div className="gezgin-arama">
         <input
           type="search"

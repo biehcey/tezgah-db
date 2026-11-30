@@ -3,8 +3,10 @@ import {
   TABS_VERSION,
   TabsFormatError,
   activateTab,
-  closeTab,
+  closePrompt,
+  closeTabs,
   forgetConnection,
+  neighborTab,
   openConsoleTab,
   openTableTab,
   parseTabs,
@@ -14,6 +16,7 @@ import {
   setTabScript,
   setTableFilter,
   setTabTarget,
+  tabsToClose,
   toggleWriteMode,
   type ConsoleState,
   type SavedTabs,
@@ -129,12 +132,56 @@ describe('Sekme durumu', () => {
   });
 
   it('aktif sekme kapanınca sağındaki, yoksa solundaki aktif olur; son sekme kapanınca aktif yok', () => {
-    expect(closeTab(restored(), 's2').active).toBe('s3');
-    expect(closeTab(activateTab(restored(), 's3'), 's3').active).toBe('s2');
-    expect(closeTab(restored(), 's1')).toMatchObject({ active: 's2' });
+    expect(closeTabs(restored(), ['s2'], 's2').active).toBe('s3');
+    expect(closeTabs(activateTab(restored(), 's3'), ['s3'], 's3').active).toBe('s2');
+    expect(closeTabs(restored(), ['s1'], 's1')).toMatchObject({ active: 's2' });
     let state = restored();
-    for (const id of ['s1', 's2', 's3']) state = closeTab(state, id);
+    for (const id of ['s1', 's2', 's3']) state = closeTabs(state, [id], id);
     expect(state).toEqual({ tabs: [], active: null });
+  });
+
+  it.each([
+    ['bu', 's2', ['s2']],
+    ['digerleri', 's2', ['s1', 's3']],
+    ['tumu', 's2', ['s1', 's2', 's3']],
+    ['soldakiler', 's2', ['s1']],
+    ['sagdakiler', 's2', ['s3']],
+    ['soldakiler', 's1', []],
+    ['sagdakiler', 's3', []],
+    ['digerleri', 'yok', []],
+  ] as const)('sağ tık menüsü: %s (%s) kapanacak sekmeler %j', (scope, id, expected) => {
+    expect(tabsToClose(restored(), id, scope)).toEqual(expected);
+  });
+
+  it('toplu kapatmada aktif sekme kalırsa aktif kalır; kapanırsa sağ tıklanan, o da yoksa en yakın sağdaki aktif olur', () => {
+    const fromS1 = activateTab(restored(), 's1');
+    expect(closeTabs(restored(), ['s1'], 's1')).toEqual({ tabs: restored().tabs.slice(1), active: 's2' });
+    expect(closeTabs(fromS1, ['s1', 's3'], 's2').active).toBe('s2');
+    expect(closeTabs(fromS1, ['s1'], 's1').active).toBe('s2');
+    expect(closeTabs(activateTab(restored(), 's3'), ['s3'], 's3').active).toBe('s2');
+    expect(closeTabs(restored(), ['s1', 's2', 's3'], 's2')).toEqual({ tabs: [], active: null });
+  });
+
+  it('kapanacaklar arasında bekleyen değişikliği olan Tablo sekmesi yoksa sorulmaz; varsa başlık kapanan sekme sayısına göre', () => {
+    expect(closePrompt(restored(), ['s1', 's3'], {})).toBeNull();
+    expect(closePrompt(restored(), ['s1'], { s3: 2 })).toBeNull();
+    expect(closePrompt(restored(), ['s3'], { s3: 2 })).toEqual({
+      title: '“siparis” sekmesi kapatılsın mı?',
+      description: '2 bekleyen değişiklik uygulanmadı; sekme kapanınca kaybolur.',
+    });
+    expect(closePrompt(restored(), ['s1', 's2', 's3'], { s3: 1 })).toEqual({
+      title: '3 sekme kapatılsın mı?',
+      description: '1 bekleyen değişiklik uygulanmadı; sekmeler kapanınca kaybolur.',
+    });
+  });
+
+  it('sonraki/önceki sekme sıraya göre, uçlarda başa/sona sarar; sekme yoksa ya da tek sekmede değişmez', () => {
+    expect(neighborTab(restored(), 1)).toBe('s3');
+    expect(neighborTab(restored(), -1)).toBe('s1');
+    expect(neighborTab(activateTab(restored(), 's3'), 1)).toBe('s1');
+    expect(neighborTab(activateTab(restored(), 's1'), -1)).toBe('s3');
+    expect(neighborTab({ tabs: [], active: null }, 1)).toBeNull();
+    expect(neighborTab(closeTabs(restored(), ['s1', 's3'], 's2'), 1)).toBe('s2');
   });
 
   it('konsol metni sekmeye yazılır', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellDisplay, initialColumnWidths } from './gosterim';
+import { cellDisplay, fitColumnWidth, initialColumnWidths } from './gosterim';
 
 describe('Hücre gösterimi', () => {
   it('NULL boş metinden ayrı bir durumdur', () => {
@@ -48,5 +48,25 @@ describe('İlk kolon genişlikleri', () => {
 
   it('kısa kolon da en az 48 px', () => {
     expect(initialColumnWidths(['a'], [['1']], olc)).toEqual([48]);
+  });
+});
+
+describe('Çift tıkla kolonu sığdırma', () => {
+  const PX = 8;
+  const olc = (metin: string, baslik: boolean) => [...metin].length * (baslik ? 9 : PX);
+
+  it('yalnızca verilen kolonu ölçer; başlığa sabit öğelerin payı eklenir', () => {
+    const satirlar = [['1', 'kisa'], ['2', 'biraz daha uzun']];
+    expect(fitColumnWidth('ad', satirlar, 1, olc)).toBe(15 * PX + 16);
+    expect(fitColumnWidth('aciklama', [['x', 'y']], 1, olc, 20)).toBe(8 * 9 + 20 + 16);
+  });
+
+  it('ilk genişliğin 400 px sınırını değil 800 px sınırını kullanır', () => {
+    expect(fitColumnWidth('k', [['x'.repeat(60)]], 0, olc)).toBe(60 * PX + 16);
+    expect(fitColumnWidth('k', [['x'.repeat(500)]], 0, olc)).toBe(800);
+  });
+
+  it('NULL hücre "NULL" olarak ölçülür, kısa kolon en az 48 px', () => {
+    expect(fitColumnWidth('a', [[null]], 0, olc)).toBe(48);
   });
 });

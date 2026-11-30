@@ -1,5 +1,20 @@
 # Sürüm notları
 
+## 0.6.0
+
+- Sekme şeridi: sağ tık menüsü (Kapat, Diğer sekmeleri kapat, Tüm sekmeleri kapat, Soldaki/Sağdaki sekmeleri kapat); orta tık sekmeyi, × düğmesine Alt+tık diğer sekmeleri kapatır. Bekleyen değişikliği olan Tablo sekmesi kapanacaksa önce sorulur.
+- Sekme kısayolları: Alt+W aktif sekmeyi kapatır; Alt+←/→ (macOS'ta ⌃←/→) önceki/sonraki sekmeye geçer. Kısayol sayfasında yeni "Sekmeler" grubu.
+
+### Arayüz yenilemesi (açık ve koyu tema)
+
+- Konsol: sekme şeridi 32 px ve alt çizgili (Sonuç alanıyla aynı dil). Hedef başlığı ile çalıştırma çubuğu tek bir 36 px araç çubuğunda birleşti: solda **Çalıştır**, Dene, ⋯ ve mod rozeti; sağda hedef seçici (hedefin adına tıklamak hızlı geçişi açar), ortam rozeti, yazma kilidi, katalog ve geçmiş. Konsolun çevresindeki dolgu ve kart çerçevesi kalktı; editörün üstündeki satırlar üçten ikiye indi.
+- "Çalıştırma kayıtları klasörünü aç" başlıktan araç çubuğunun ⋯ menüsüne taşındı (paletteki komut duruyor).
+- prod: hedefli sekme şeritte üstte kırmızı çizgiyle ayrılır; salt okunurken araç çubuğu kırmızı tonlu, yazma açıkken çubuk ve sekme dolu kırmızı (tüm metin beyaz). Uygulamanın kırmızı çerçevesi artık en üstte çizilir; gezgin ve durum çubuğu onu örtmez.
+- Sekmeler klavyeyle: şerit tek sekme durağı; ←/→, Home/End sekme değiştirir, Delete odaktaki sekmeyi kapatır.
+- Grid: başlık 28 px; hücre metni dikey ortada; sıralama ikonu adın dışında durur, dar kolonda kesilmez. Kolon tutamacının üstüne gelince çizgi görünür; çift tık kolonu yüklü değerlere sığdırır (en fazla 800 px). Seçim grid odaktayken mavi, değilken gri.
+- Gezgin: tüm satırlar 24 px ve aynı yazı tipinde; üzerine gelme ile seçim ayrı tonlar, seçim gezgin odaktayken mavi. ↑/↓ ve Home/End satırlar arasında gezer (aramadan ↓ ilk satıra iner).
+- Renkler ve kontrast: soluk metin, uyarı ve başarı renkleri, girdi ve onay kutusu kenarları WCAG oranlarını sağlayacak biçimde koyulaştı; koyu temada Çalıştır düğmesi daha koyu mavi. Düğmelerin basılı durumu var; küçük düğmeler ve ikon düğmeler en az 24 px. Arayüz yazısı 13 px; durum çubuğu 24 px, karar bekleyen transaction durum çubuğunda uyarı zemininde.
+
 ## 0.5.1
 
 - Grid'de Ctrl/Cmd+Shift+C kısayolu kaldırıldı: Chrome bu tuşu öğe incelemeye (DevTools) ayırıyor ve sayfaya iletmiyor. Başlıklı TSV sağ tık → **Kopyala** alt menüsünde kalır; Ctrl/Cmd+C başlıksız TSV kopyalamaya devam eder.
