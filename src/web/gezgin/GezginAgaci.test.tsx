@@ -421,7 +421,8 @@ describe('hedef başlığı', () => {
     );
     await selectConnection(user, 'Canlı');
     await user.click(within(panel()).getByRole('button', { name: 'postgres' }));
-    expect(header()).toHaveClass('prod');
+    // Hedef grubu, kırmızı tonlu konsol araç çubuğunun içinde.
+    expect(header().closest('.konsol-cubugu')).toHaveClass('prod');
     expect(within(header()).getByText('prod')).toBeInTheDocument();
     expect(document.querySelector('.tezgah')).toHaveClass('prod-cerceve');
   });
@@ -439,5 +440,36 @@ describe('hedef başlığı', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Sil' }));
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sil' }));
     await waitFor(() => expect(within(header()).getByText('Hedef seçilmedi')).toBeInTheDocument());
+  });
+});
+
+describe('Gezgin ağacı: klavye', () => {
+  it('↑/↓ satırların ana düğmeleri arasında gezer (⭐ ve ⋯ atlanır); aramadan ↓ ilk satıra iner; Home/End', async () => {
+    const { user } = setup(
+      createFakeConnections([
+        connection({ databaseSelection: [{ database: 'postgres', schemas: null }, { database: 'app', schemas: null }] }),
+        connection({ id: 'b2', name: 'Canlı', envTag: 'prod' }),
+      ]),
+    );
+    await selectConnection(user, 'Yerel');
+    const yerel = within(rowOf('Yerel')).getByRole('button', { name: /Yerel/ });
+    const canli = within(rowOf('Canlı')).getByRole('button', { name: /Canlı/ });
+    const p = within(panel());
+
+    within(nav()).getByRole('searchbox', { name: 'Gezginde ara' }).focus();
+    await user.keyboard('{ArrowDown}');
+    expect(yerel).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(p.getByRole('button', { name: 'postgres' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(p.getByRole('button', { name: 'app' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(canli).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(p.getByRole('button', { name: 'app' })).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(yerel).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(canli).toHaveFocus();
   });
 });

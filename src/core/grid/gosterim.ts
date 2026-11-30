@@ -1,4 +1,4 @@
-import { CELL_CHARS, MAX_INITIAL_WIDTH, MIN_COLUMN_WIDTH } from './sabitler';
+import { CELL_CHARS, MAX_FIT_WIDTH, MAX_INITIAL_WIDTH, MIN_COLUMN_WIDTH } from './sabitler';
 
 /** Hücrenin tek satırlık gösterimi; NULL boş metinden ayrı bir durumdur. */
 export type CellDisplay = { null: true } | { null: false; metin: string };
@@ -53,4 +53,20 @@ export function initialColumnWidths(kolonlar: readonly string[], satirlar: reado
     }
     return Math.min(Math.max(Math.ceil(widest) + CELL_PADDING, MIN_COLUMN_WIDTH), MAX_INITIAL_WIDTH);
   });
+}
+
+/**
+ * Kolon tutamacına çift tık: kolonu başlığına ve yüklü satırların en geniş değerine sığdırır
+ * (JetBrains tablo kuralı). İlk genişlikten farkı: 400 yerine `MAX_FIT_WIDTH` sınırı ve başlığa
+ * eklenen `ek` (sıralama ikonu gibi başlıktaki sabit öğeler).
+ */
+export function fitColumnWidth(baslik: string, satirlar: readonly (readonly (string | null)[])[], kolon: number, olc: TextWidth, ek = 0): number {
+  const cap = MAX_FIT_WIDTH - CELL_PADDING;
+  let widest = olc(baslik, true) + ek;
+  for (const row of satirlar) {
+    if (widest >= cap) break;
+    const shown = cellDisplay(row[kolon] ?? null);
+    widest = Math.max(widest, olc(shown.null ? NULL_LABEL : shown.metin.slice(0, MEASURE_CHARS), false));
+  }
+  return Math.min(Math.max(Math.ceil(widest) + CELL_PADDING, MIN_COLUMN_WIDTH), MAX_FIT_WIDTH);
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type KeyboardEvent as TusOlayi, type ReactNode } from 'react';
 import { Plus, SquareTerminal, Table2, X } from 'lucide-react';
 import { Onay } from '../ortak/Onay';
 import { Dugme } from '../ortak/Dugme';
@@ -6,7 +6,7 @@ import { Rozet } from '../ortak/Rozet';
 import type { SekmeDurumu } from '../ortak/DurumCubugu';
 import { MENU_SEPARATOR, Menu, type MenuEntry, type MenuPosition } from '../ortak/Menu';
 import { APPLE, PLATFORM, kisayol, modalOpen } from '../ortak/pencere';
-import type { Connection } from '../../core/baglanti';
+import { isProd, type Connection } from '../../core/baglanti';
 import { shortcutKey, tabShortcut, type ShortcutId } from '../../core/kisayollar';
 import {
   closePrompt,
@@ -83,6 +83,9 @@ function tabTitle(tab: OpenTab, target: ReturnType<typeof resolveTarget>): { ad:
   const hedef = targetTitle(target);
   return tab.tur === 'tablo' ? { ad: tab.tablo, ipucu: `${hedef} · ${tab.sema}.${tab.tablo}` } : { ad: hedef, ipucu: hedef };
 }
+
+/** Sekme düğmesinin DOM kimliği (klavyeyle geçişte odak için). */
+const tabDomId = (id: string) => `konsol-sekmesi-${id}`;
 
 /** Onay bekleyen kapatma: birlikte kapanacak sekmeler, sağ tıklanan sekme ve sorulan soru. */
 interface Closing {
@@ -205,21 +208,49 @@ export function Konsol({
   }, [state.active]);
 
   const menuTab = menu ? state.tabs.find((t) => t.id === menu.id) : undefined;
+  /**
+   * Şerit tek sekme durağıdır (APG Tabs): ←/→ önceki/sonraki (döner), Home/End ilk/son sekmeyi
+   * etkinleştirir ve odaklar; Delete odaktaki sekmeyi kapatır.
+   */
+  const onTabKeyDown = (e: TusOlayi<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const tabs = state.tabs;
+    const at = tabs.findIndex((t) => t.id === state.active);
+    if (at < 0) return;
+    if (e.key === 'Delete') {
+      e.preventDefault();
+      requestClose(tabs[at]!.id, 'bu');
+      return;
+    }
+    const last = tabs.length - 1;
+    const to = { ArrowRight: at === last ? 0 : at + 1, ArrowLeft: at === 0 ? last : at - 1, Home: 0, End: last }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = tabs[to]!.id;
+    onActivate(next);
+    document.getElementById(tabDomId(next))?.focus();
+  };
   return (
     <div className="konsol" hidden={hidden}>
       <div className="konsol-seridi">
-        <div role="tablist" aria-label="Konsol sekmeleri" className="konsol-sekmeleri">
+        <div role="tablist" aria-label="Konsol sekmeleri" className="konsol-sekmeleri" onKeyDown={onTabKeyDown}>
           {state.tabs.map((tab) => {
             const target = resolveTarget(tab.hedef, connections);
             const { ad: title, ipucu } = tabTitle(tab, target);
             const active = tab.id === state.active;
             const count = pending[tab.id] ?? 0;
+            const prod = target !== null && isProd(target.connection.envTag);
             return (
-              <div key={tab.id} className={`konsol-sekmesi${active ? ' aktif' : ''}`}>
+              <div
+                key={tab.id}
+                className={`konsol-sekmesi${active ? ' aktif' : ''}${prod ? ' prod' : ''}${prod && tab.yazmaModu ? ' yazma-acik' : ''}`}
+              >
                 <button
                   type="button"
                   role="tab"
+                  id={tabDomId(tab.id)}
                   aria-selected={active}
+                  tabIndex={active ? 0 : -1}
                   className="konsol-sekmesi-adi"
                   title={ipucu}
                   onClick={() => onActivate(tab.id)}
@@ -256,6 +287,8 @@ export function Konsol({
                   boyut="kucuk"
                   ikon
                   className="sekme-kapat"
+                  // Klavyeyle kapatma Delete / Alt+W; düğme ayrı bir sekme durağı olmaz.
+                  tabIndex={-1}
                   aria-label={`${title} sekmesini kapat`}
                   title={`Sekmeyi kapat (${kisayol('sekmeyiKapat')}; ${APPLE ? '⌥' : 'Alt+'}tık: diğerlerini kapat)`}
                   onClick={(e) => requestClose(tab.id, e.altKey ? 'digerleri' : 'bu')}

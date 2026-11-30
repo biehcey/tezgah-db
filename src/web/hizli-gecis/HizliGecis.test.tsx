@@ -294,12 +294,20 @@ describe('Cmd/Ctrl+K paleti: URL yapıştırma', () => {
 });
 
 describe('paleti açan düğmeler', () => {
-  it('kenar çubuğundaki kısayol düğmesi ve hedef başlığındaki "hedefi değiştir"', async () => {
+  it('kenar çubuğundaki kısayol düğmesi; hedefsizken "Hedef seç", hedef varken ▾ düğmesi ve hedefin adı', async () => {
     const { user } = await setup();
     await user.click(screen.getByRole('button', { name: 'Hızlı geçiş' }));
     expect(search()).toHaveFocus();
     await user.keyboard('{Escape}');
-    await user.click(within(header()).getByRole('button', { name: 'hedefi değiştir' }));
+    await user.click(within(header()).getByRole('button', { name: /Hedef seç/ }));
+    expect(search()).toHaveFocus();
+    await user.keyboard('prfat{Enter}');
+    expect(within(header()).getByRole('heading')).toHaveTextContent('Prod / faturalar');
+
+    await user.click(within(header()).getByRole('button', { name: 'Hedefi değiştir' }));
+    expect(search()).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await user.click(within(header()).getByRole('heading'));
     expect(search()).toHaveFocus();
   });
 });

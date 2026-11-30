@@ -84,10 +84,45 @@ describe('Konsol sekmeleri: şerit', () => {
     expect(frame(view)).not.toHaveClass('prod-cerceve');
     expect(within(header()).getByRole('heading')).toHaveTextContent('Yerel / postgres');
 
+    // prod hedefli sekme şeritte de ayrılır (üstte kırmızı çizgi), etkin olmasa da.
+    expect(tabNamed(/Canlı/).closest('.konsol-sekmesi')).toHaveClass('prod');
+    expect(tabNamed(/Yerel/).closest('.konsol-sekmesi')).not.toHaveClass('prod');
+
     await user.click(tabNamed(/Canlı/));
     expect(frame(view)).toHaveClass('prod-cerceve');
     expect(within(header()).getByRole('heading')).toHaveTextContent('Canlı / app');
-    expect(header()).toHaveClass('prod');
+    expect(header().closest('.konsol-cubugu')).toHaveClass('prod');
+  });
+
+  it('şerit tek sekme durağıdır: ←/→ ve Home/End sekme değiştirir, Delete odaktaki sekmeyi kapatır', async () => {
+    const { user } = await setup(saved([devTab('s1', 'SELECT 1'), prodTab('s2', 'SELECT 2'), devTab('s3', 'SELECT 3')], 's1'));
+    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1]);
+    // Kapatma düğmeleri ayrı sekme durağı değil (klavyeyle Delete / Alt+W).
+    expect(within(strip()).getAllByRole('button', { name: /sekmesini kapat/ }).every((b) => b.tabIndex === -1)).toBe(true);
+
+    tabs()[0]!.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(tabNamed(/Canlı/)).toHaveAttribute('aria-selected', 'true');
+    expect(tabNamed(/Canlı/)).toHaveFocus();
+    expect(editorScript()).toBe('SELECT 2');
+    await user.keyboard('{End}');
+    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{ArrowRight}');
+    expect(tabs()[0]).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{Home}{ArrowLeft}');
+    expect(tabs()[2]).toHaveAttribute('aria-selected', 'true');
+
+    await user.keyboard('{Delete}');
+    expect(tabs()).toHaveLength(2);
+    expect(tabs().map(tabTitle)).toEqual(['Yerel / postgres', 'Canlı / app']);
+  });
+
+  it('prod sekmesinde yazma açılınca sekme de dolu kırmızı olur', async () => {
+    const { user } = await setup(saved([prodTab('s1')]));
+    const tab = () => tabNamed(/Canlı/).closest('.konsol-sekmesi');
+    expect(tab()).not.toHaveClass('yazma-acik');
+    await user.click(lockButton());
+    expect(tab()).toHaveClass('yazma-acik');
   });
 
   it('prod konsolu açıkken yeni bağlantı formuna geçilince çerçeve kalkar; konsola dönülünce geri gelir', async () => {

@@ -49,14 +49,24 @@
   --gri-8: #a1a1aa;
   --gri-9: #8e8e96;
   --gri-10: #7d7d86;
-  --gri-11: #71717a;
+  --gri-11: #63636b;
   --gri-12: #18181b;
 
-  /* Açık tema: semantik renkler */
+  /* Açık tema: semantik renkler (kontrastlar: research_notes/arayuz_denetimi_2026-11.md §5.1) */
   --renk-vurgu: #2563eb;
   --renk-tehlike: #b91c1c;
-  --renk-uyari: #b45309;
-  --renk-basari: #15803d;
+  --renk-uyari: #9a4a08;
+  --renk-basari: #146c34;
+  /* Birincil düğme zemini (beyaz yazı ≥ 4.5) ve bağlantı görünümlü metin. */
+  --renk-vurgu-dolu: #2563eb;
+  --renk-vurgu-metin: #2563eb;
+  /* Girdi, onay kutusu ve filtre çerçevesi: zeminden ≥ 3:1 (WCAG 1.4.11). */
+  --renk-kenar-girdi: #8a8a93;
+  /* Durumlar: hover, basılı, odaktaki ve odak dışındaki seçim ayrı tonlar. */
+  --renk-hover: var(--gri-4);
+  --renk-basili: var(--gri-6);
+  --renk-secim-aktif: #dbe6fe;
+  --renk-secim-pasif: var(--gri-5);
   --odak-halkasi: var(--renk-vurgu);
   --perde-zemin: rgb(0 0 0 / 0.4);
   --golge-acilir: 0 8px 24px rgb(0 0 0 / 0.25);
@@ -84,9 +94,24 @@
   --dikkat: var(--renk-uyari);
   --basarili: var(--renk-basari);
   --prod: var(--env-prod);
+  --vurgu-dolu: var(--renk-vurgu-dolu);
+  --vurgu-metin: var(--renk-vurgu-metin);
+  --kenar-girdi: var(--renk-kenar-girdi);
+  --hover: var(--renk-hover);
+  --basili: var(--renk-basili);
+  --secim-aktif: var(--renk-secim-aktif);
+  --secim-pasif: var(--renk-secim-pasif);
+
+  /* Kontrol yükseklikleri: küçük 24 (WCAG 2.5.8 hedef boyutu), normal 28; şeritler. */
+  --kontrol-24: 24px;
+  --kontrol-28: 28px;
+  --serit-sekme: 32px;
+  --serit-arac: 36px;
+  --serit-durum: 24px;
+  --agac-satiri: 24px;
 
   font-family: var(--font-ui);
-  font-size: var(--yazi-14);
+  font-size: var(--yazi-13);
 }
 
 :root[data-theme='acik'] {
@@ -112,6 +137,10 @@
     --renk-tehlike: #f87171;
     --renk-uyari: #fbbf24;
     --renk-basari: #4ade80;
+    --renk-vurgu-dolu: #2563eb;
+    --renk-vurgu-metin: #60a5fa;
+    --renk-kenar-girdi: #71717a;
+    --renk-secim-aktif: #1e3a6e;
     --perde-zemin: rgb(0 0 0 / 0.6);
     --golge-acilir: 0 8px 24px rgb(0 0 0 / 0.5);
     --editor-secim: #264f78;
@@ -144,6 +173,10 @@
   --renk-tehlike: #f87171;
   --renk-uyari: #fbbf24;
   --renk-basari: #4ade80;
+  --renk-vurgu-dolu: #2563eb;
+  --renk-vurgu-metin: #60a5fa;
+  --renk-kenar-girdi: #71717a;
+  --renk-secim-aktif: #1e3a6e;
   --perde-zemin: rgb(0 0 0 / 0.6);
   --golge-acilir: 0 8px 24px rgb(0 0 0 / 0.5);
   --editor-secim: #264f78;
@@ -185,9 +218,17 @@ body,
   height: 100%;
 }
 
-/* prod hedefte uygulama ince kırmızı çerçeveyle sarılır. */
-.tezgah.prod-cerceve {
-  box-shadow: inset 0 0 0 2px var(--prod);
+/*
+ * prod hedefte uygulama ince kırmızı çerçeveyle sarılır. Çerçeve her şeyin üstünde sabit bir
+ * katmandır: kökteki iç gölge gezginin ve durum çubuğunun zeminiyle örtülüyordu.
+ */
+.tezgah.prod-cerceve::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  border: 2px solid var(--prod);
+  pointer-events: none;
 }
 
 /* Genişlik Arayüz tercihlerinden satır içi gelir; sağ kenardaki bölücü onu değiştirir. */
@@ -229,7 +270,7 @@ body,
   align-items: center;
   gap: var(--bosluk-12);
   min-width: 0;
-  height: 26px;
+  height: var(--serit-durum);
   padding: 0 var(--bosluk-8) 0 var(--bosluk-12);
   border-top: 1px solid var(--cizgi);
   background: var(--kenar-zemin);
@@ -255,7 +296,13 @@ body,
   color: var(--metin);
 }
 
+/* Karar bekleyen transaction gerçekten dikkat istiyor: tek öğede uyarı zemini (VS Code warningBackground). */
 .durum-transaction.karar {
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--bosluk-8);
+  background: color-mix(in srgb, var(--dikkat) 16%, var(--kenar-zemin));
   color: var(--dikkat);
   font-weight: 600;
 }
@@ -277,6 +324,11 @@ body,
   min-height: 0;
   overflow: auto;
   padding: var(--bosluk-16);
+}
+
+/* Konsol görünürken çalışma alanı dolgusuz: sekme şeridi ve paneller kenardan kenara uzanır. */
+.calisma-alani:has(> .konsol:not([hidden])) {
+  padding: 0;
 }
 
 .uyari {
@@ -334,8 +386,9 @@ button:disabled {
   gap: var(--bosluk-6);
   align-items: center;
   justify-content: center;
-  padding: var(--bosluk-4) var(--bosluk-12);
-  border: 1px solid var(--cizgi);
+  min-height: var(--kontrol-28);
+  padding: 0 var(--bosluk-12);
+  border: 1px solid var(--gri-7);
   border-radius: var(--yaricap-orta);
   background: var(--zemin);
   color: var(--metin);
@@ -344,18 +397,32 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* Durumlar: hover ve basılı ayrı tonlar (Radix 4 ↔ 5); pasif `button:disabled`'dan. */
 .dugme:hover:not(:disabled) {
-  background: var(--secili);
+  background: var(--hover);
+}
+
+.dugme:active:not(:disabled) {
+  background: var(--basili);
+}
+
+.dugme[aria-pressed='true'] {
+  border-color: var(--vurgu);
+  background: var(--secim-aktif);
 }
 
 .dugme-birincil {
-  border-color: var(--vurgu);
-  background: var(--vurgu);
+  border-color: var(--vurgu-dolu);
+  background: var(--vurgu-dolu);
   color: var(--metin-zit);
 }
 
 .dugme-birincil:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--vurgu) 85%, var(--gri-12));
+  background: color-mix(in srgb, var(--vurgu-dolu) 85%, var(--gri-12));
+}
+
+.dugme-birincil:active:not(:disabled) {
+  background: color-mix(in srgb, var(--vurgu-dolu) 75%, var(--gri-12));
 }
 
 .dugme-tehlikeli {
@@ -367,6 +434,10 @@ button:disabled {
   background: color-mix(in srgb, var(--uyari) 10%, var(--zemin));
 }
 
+.dugme-tehlikeli:active:not(:disabled) {
+  background: color-mix(in srgb, var(--uyari) 18%, var(--zemin));
+}
+
 .dugme-sade {
   border-color: transparent;
   background: none;
@@ -374,21 +445,23 @@ button:disabled {
 
 .dugme-kucuk {
   gap: var(--bosluk-4);
-  padding: var(--bosluk-2) var(--bosluk-8);
+  min-height: var(--kontrol-24);
+  padding: 0 var(--bosluk-8);
   font-size: var(--yazi-12);
   line-height: 16px;
 }
 
 .dugme-ikon {
-  width: 28px;
-  height: 28px;
+  width: var(--kontrol-28);
+  height: var(--kontrol-28);
   padding: 0;
   font-size: var(--yazi-16);
 }
 
+/* Küçük ikon düğme 24×24: WCAG 2.5.8'in en küçük hedef boyutu. */
 .dugme-ikon.dugme-kucuk {
-  width: 22px;
-  height: 22px;
+  width: var(--kontrol-24);
+  height: var(--kontrol-24);
   font-size: var(--yazi-14);
 }
 
@@ -464,7 +537,7 @@ button:disabled {
   width: 14px;
   height: 14px;
   margin: 0;
-  border: 1px solid var(--gri-8);
+  border: 1px solid var(--kenar-girdi);
   border-radius: var(--yaricap-kucuk);
   background: var(--zemin);
   cursor: inherit;
@@ -507,8 +580,9 @@ button:disabled {
 }
 
 .tarih-alani {
+  min-height: var(--kontrol-24);
   padding: var(--bosluk-2) var(--bosluk-6);
-  border: 1px solid var(--cizgi);
+  border: 1px solid var(--kenar-girdi);
   border-radius: var(--yaricap-kucuk);
   background: var(--zemin);
   color: var(--metin);
@@ -600,7 +674,8 @@ button:disabled {
   gap: var(--bosluk-6);
   align-items: center;
   min-width: 0;
-  padding: var(--bosluk-2) var(--bosluk-4) var(--bosluk-2) var(--bosluk-2);
+  min-height: var(--agac-satiri);
+  padding: 0 var(--bosluk-4) 0 var(--bosluk-2);
   border: 0;
   border-left: 3px solid transparent;
   border-radius: 0;
@@ -608,9 +683,22 @@ button:disabled {
   text-align: left;
 }
 
-.baglanti-satiri:hover,
+/* Ağaç satırları: hover ayrı ton; seçim gezgin odaktayken mavi, değilken gri (JetBrains). */
+.baglanti-satiri:hover {
+  background: var(--hover);
+}
+
 .baglanti-satiri[aria-current='true'] {
-  background: var(--secili);
+  background: var(--secim-pasif);
+}
+
+.baglantilar:focus-within .baglanti-satiri[aria-current='true'] {
+  background: var(--secim-aktif);
+}
+
+/* Kaydırılan kapta dış halka kırpılır; ağaç satırlarında halka içe çizilir. */
+.baglantilar :focus-visible {
+  outline-offset: -2px;
 }
 
 .baglanti-satiri.prod-serit {
@@ -1016,12 +1104,13 @@ dialog.diyalog::backdrop {
 
 .menu [role='menuitem']:hover:not(:disabled),
 .menu [role='menuitem']:focus-visible {
-  background: var(--secili);
+  background: var(--hover);
   outline-offset: -2px;
 }
 
+/* Tehlike metni temaya göre (koyuda #f87171); prod kırmızısı koyu zeminde 3.67'de kalıyordu. */
 .menu [role='menuitem'].tehlikeli {
-  color: var(--prod);
+  color: var(--uyari);
 }
 
 .menu-ayirici {
@@ -1263,8 +1352,14 @@ dialog.diyalog::backdrop {
   list-style: none;
 }
 
+/* Veritabanı, şema ve tablo satırları: hepsi 24 px, tek UI fontu 13 px; girinti seviye başına 16 px. */
 .veritabani-satiri > .dugum-satiri {
-  padding: var(--bosluk-2) var(--bosluk-8) var(--bosluk-2) var(--bosluk-6);
+  min-height: var(--agac-satiri);
+  padding: 0 var(--bosluk-8) 0 var(--bosluk-6);
+}
+
+.veritabani-satiri > .dugum-satiri:hover {
+  background: var(--hover);
 }
 
 .veritabani-satiri.hedef > .dugum-satiri {
@@ -1275,50 +1370,63 @@ dialog.diyalog::backdrop {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  padding: var(--bosluk-2) var(--bosluk-4);
+  min-height: var(--agac-satiri);
+  padding: 0 var(--bosluk-4);
   border: 0;
+  border-radius: 0;
   background: none;
-  font-size: var(--yazi-12);
+  font-size: var(--yazi-13);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.veritabani-adi:hover {
-  text-decoration: underline;
+.veritabani-adi[aria-current='true'] {
+  font-weight: 600;
 }
 
 .yildiz {
-  padding: 0 var(--bosluk-2);
+  min-width: var(--kontrol-24);
+  min-height: var(--kontrol-24);
+  padding: 0;
   border: 0;
+  border-radius: var(--yaricap-kucuk);
   background: none;
-  font-size: var(--yazi-11);
+  font-size: var(--yazi-12);
 }
 
 .yildiz.kapali {
   opacity: 0.4;
-  filter: grayscale(1);
 }
 
 .sema-ac {
   flex: none;
-  width: 16px;
+  width: var(--kontrol-24);
+  min-height: var(--kontrol-24);
   padding: 0;
   border: 0;
+  border-radius: var(--yaricap-kucuk);
   background: none;
   color: var(--soluk);
-  font-size: var(--yazi-11);
+  font-size: var(--yazi-12);
+}
+
+button.yildiz:hover,
+button.sema-ac:hover,
+.sema-gorunurluk:hover {
+  background: var(--basili);
 }
 
 .agac-semalari,
 .agac-tablolari {
   margin: 0;
-  padding: 0 0 0 var(--bosluk-12);
+  padding: 0 0 0 var(--bosluk-16);
   list-style: none;
 }
 
 .sema-satiri > .dugum-satiri,
 .dugum-satiri.sema-satiri {
+  min-height: var(--agac-satiri);
   padding: 0 var(--bosluk-8) 0 var(--bosluk-6);
 }
 
@@ -1329,25 +1437,30 @@ dialog.diyalog::backdrop {
   gap: var(--bosluk-4);
   align-items: center;
   overflow: hidden;
-  padding: var(--bosluk-2) var(--bosluk-2);
+  min-height: var(--agac-satiri);
+  padding: 0 var(--bosluk-2);
   border: 0;
+  border-radius: 0;
   background: none;
-  font-size: var(--yazi-12);
+  font-size: var(--yazi-13);
   text-align: left;
   white-space: nowrap;
 }
 
 .sema-adi:hover,
 .tablo-adi:hover {
-  background: var(--secili);
+  background: var(--hover);
 }
 
 .sema-gorunurluk {
-  padding: 0 var(--bosluk-4);
+  min-width: var(--kontrol-24);
+  min-height: var(--kontrol-24);
+  padding: 0;
   border: 0;
+  border-radius: var(--yaricap-kucuk);
   background: none;
-  color: var(--vurgu);
-  font-size: var(--yazi-11);
+  color: var(--vurgu-metin);
+  font-size: var(--yazi-12);
 }
 
 .sema-gorunurluk[aria-pressed='false'] {
@@ -1359,12 +1472,12 @@ dialog.diyalog::backdrop {
   gap: var(--bosluk-6);
   align-items: center;
   width: 100%;
-  padding: var(--bosluk-2) var(--bosluk-8) var(--bosluk-2) var(--bosluk-16);
+  min-height: var(--agac-satiri);
+  padding: 0 var(--bosluk-8) 0 var(--bosluk-16);
   border: 0;
   border-radius: 0;
   background: none;
-  font-family: var(--font-mono);
-  font-size: var(--yazi-12);
+  font-size: var(--yazi-13);
   text-align: left;
   white-space: nowrap;
 }
@@ -1377,7 +1490,8 @@ dialog.diyalog::backdrop {
   margin-left: auto;
   color: var(--soluk);
   font-family: var(--font-ui);
-  font-size: var(--yazi-11);
+  font-size: var(--yazi-12);
+  font-variant-numeric: tabular-nums;
 }
 
 .gizli-basligi {
@@ -1395,59 +1509,117 @@ dialog.diyalog::backdrop {
   display: none;
 }
 
-/* Sekmeli konsol: hedef başlığının üstünde sekme şeridi, altında aktif sekmenin ekranı. */
+/*
+ * Sekmeli konsol: 32 px sekme şeridi, altında aktif sekmenin ekranı. Ekranlar kenardan kenara
+ * uzanır; paneller kart çerçevesiyle değil 1 px çizgiyle ayrılır.
+ */
 .konsol {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--bosluk-6);
   min-height: 0;
 }
 
 .konsol-seridi {
   display: flex;
-  align-items: flex-end;
-  gap: var(--bosluk-4);
+  flex: none;
+  align-items: stretch;
   min-width: 0;
+  height: var(--serit-sekme);
   border-bottom: 1px solid var(--cizgi);
+  background: var(--kenar-zemin);
 }
 
 .konsol-sekmeleri {
   display: flex;
-  gap: var(--bosluk-2);
   min-width: 0;
   overflow-x: auto;
+  scrollbar-width: none;
 }
 
+/* Alt çizgili sekme (Sonuç alanıyla aynı dil): etkin sekme zeminde, altında 2 px çizgi. */
 .konsol-sekmesi {
+  position: relative;
   display: flex;
   flex-shrink: 0;
   align-items: center;
   max-width: 240px;
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: var(--yaricap-orta) var(--yaricap-orta) 0 0;
+  padding-right: var(--bosluk-4);
+  border-right: 1px solid var(--cizgi);
+  color: var(--soluk);
+}
+
+.konsol-sekmesi:hover {
+  background: var(--hover);
+  color: var(--metin);
 }
 
 .konsol-sekmesi.aktif {
-  border-color: var(--cizgi);
-  background: var(--kenar-zemin);
+  background: var(--zemin);
+  color: var(--metin);
+}
+
+/* Şerit odakta değilken etkin sekmenin çizgisi gri (VS Code `tab.unfocusedActiveBorder`). */
+.konsol-sekmesi.aktif::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--gri-8);
+}
+
+.konsol-sekmeleri:focus-within .konsol-sekmesi.aktif::after,
+.konsol:focus-within .konsol-sekmesi.aktif::after {
+  background: var(--vurgu);
+}
+
+/* prod hedefli sekme: üstte 2 px kırmızı çizgi ve hafif ton; yazma açıkken dolu kırmızı. */
+.konsol-sekmesi.prod {
+  box-shadow: inset 0 2px 0 var(--env-prod);
+}
+
+.konsol-sekmesi.prod:not(.aktif) {
+  background: color-mix(in srgb, var(--env-prod) 8%, var(--kenar-zemin));
+}
+
+.konsol-sekmesi.prod.yazma-acik {
+  background: var(--env-prod);
+  color: var(--metin-zit);
+}
+
+.konsol-sekmesi.prod.yazma-acik::after {
+  background: var(--metin-zit);
+}
+
+.konsol-sekmesi.yazma-acik .sekme-kapat {
+  color: var(--metin-zit);
 }
 
 .konsol-sekmesi-adi {
   display: flex;
   align-items: center;
   gap: var(--bosluk-6);
+  align-self: stretch;
   min-width: 0;
   overflow: hidden;
+  padding: 0 var(--bosluk-4) 0 var(--bosluk-12);
   border: none;
+  border-radius: 0;
   background: none;
+  color: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.konsol-sekmesi:not(.aktif) .konsol-sekmesi-adi {
-  color: var(--soluk);
+.konsol-sekmesi-adi:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Kapat yalnızca hover'da, etkin sekmede ve odakta görünür; yeri her zaman ayrılmış. */
+.konsol-sekmesi:not(.aktif, :hover, :focus-within) .sekme-kapat {
+  visibility: hidden;
 }
 
 .sekme-rengi {
@@ -1481,69 +1653,131 @@ dialog.diyalog::backdrop {
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--cizgi);
-  border-radius: var(--yaricap-orta);
-  overflow: hidden;
-}
-
-.hedef-basligi {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--bosluk-8);
-  align-items: center;
-  padding: var(--bosluk-8) var(--bosluk-12);
-  border-bottom: 1px solid var(--cizgi);
-  background: var(--kenar-zemin);
-}
-
-.hedef-basligi.prod {
-  background: color-mix(in srgb, var(--prod) 14%, var(--zemin));
 }
 
 /*
- * Yazma açık: başlık dolu kırmızı. Metin token'ları başlık içinde zıt renge döner (sade düğmeler,
- * soluk metin); kilit düğmesi ters çevrilir, prod rozeti zeminden ayrılsın diye halka alır.
+ * Konsol araç çubuğu (36 px, tek satır): solda çalıştırma eylemleri ve mod rozeti, sağda hedef
+ * seçici, ortam rozeti, yazma kilidi, katalog ve geçmiş. Hedef başlığı ile çalıştırma çubuğu
+ * eskiden iki ayrı satırdı.
  */
-.hedef-basligi.yazma-acik {
+.konsol-cubugu {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--bosluk-8);
+  min-width: 0;
+  height: var(--serit-arac);
+  padding: 0 var(--bosluk-8);
+  border-bottom: 1px solid var(--cizgi);
+  background: var(--zemin);
+}
+
+/* prod, salt okunur: hafif kırmızı ton + 2 px kırmızı alt çizgi. */
+.konsol-cubugu.prod {
+  border-bottom: 2px solid var(--env-prod);
+  background: color-mix(in srgb, var(--env-prod) 10%, var(--zemin));
+}
+
+/*
+ * Yazma açık: çubuk dolu kırmızı. Metin token'ları çubuk içinde zıt renge döner (soluk metin de
+ * tamamen beyaz: %80 beyaz kırmızıda 3.53'te kalıyordu); düğmeler ters çevrilir.
+ */
+.konsol-cubugu.yazma-acik {
   --metin: var(--metin-zit);
-  --soluk: color-mix(in srgb, var(--metin-zit) 80%, var(--env-prod));
-  --secili: color-mix(in srgb, var(--metin-zit) 18%, var(--env-prod));
-  border-bottom-color: var(--env-prod);
+  --soluk: var(--metin-zit);
+  --hover: color-mix(in srgb, var(--metin-zit) 18%, var(--env-prod));
+  --basili: color-mix(in srgb, var(--metin-zit) 28%, var(--env-prod));
+  --gri-7: var(--metin-zit);
+  --vurgu-metin: var(--metin-zit);
   background: var(--env-prod);
   color: var(--metin);
 }
 
-.hedef-basligi.yazma-acik .kilit-dugmesi.acik {
+.konsol-cubugu.yazma-acik .dugme-ikincil {
+  background: none;
+}
+
+.konsol-cubugu.yazma-acik .dugme-birincil,
+.konsol-cubugu.yazma-acik .kilit-dugmesi.acik {
   border-color: var(--metin-zit);
   background: var(--metin-zit);
   color: var(--env-prod);
 }
 
 /* Tıklandıktan sonra imleç üstündeyken de ters kalır (genel hover zemini kırmızıydı: kırmızı üstünde kırmızı). */
-.hedef-basligi.yazma-acik .kilit-dugmesi.acik:hover:not(:disabled) {
+.konsol-cubugu.yazma-acik .dugme-birincil:hover:not(:disabled),
+.konsol-cubugu.yazma-acik .kilit-dugmesi.acik:hover:not(:disabled) {
   background: color-mix(in srgb, var(--metin-zit) 88%, var(--env-prod));
 }
 
-/* Vurgu mavisi kırmızı zeminde okunmuyor. */
-.hedef-basligi.yazma-acik .kayit-klasoru {
-  color: var(--metin-zit);
-}
-
-.hedef-basligi.yazma-acik .rozet-ortam {
+.konsol-cubugu.yazma-acik .rozet-ortam {
   box-shadow: 0 0 0 1px var(--metin-zit);
 }
 
+.konsol-cubugu.yazma-acik .rozet {
+  border-color: var(--metin-zit);
+  background: none;
+  color: var(--metin-zit);
+}
+
+/* Çalıştırma eylemleri çubuğun kalanını alır; sığmayan ikincil eylemler "⋯"e taşınır. */
+.konsol-cubugu > .script-cubugu {
+  flex: 1;
+  justify-content: flex-start;
+  align-items: center;
+  gap: var(--bosluk-4);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* Hedef grubu: sağda, kesilmez. */
+.hedef-basligi {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--bosluk-6);
+  min-width: 0;
+}
+
+.hedef-secici {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bosluk-6);
+  min-width: 0;
+  min-height: var(--kontrol-28);
+  padding: 0 var(--bosluk-4) 0 var(--bosluk-8);
+  border-radius: var(--yaricap-orta);
+  cursor: pointer;
+}
+
+.hedef-secici:hover {
+  background: var(--hover);
+}
+
 .hedef-noktasi {
-  width: 12px;
-  height: 12px;
+  flex: none;
+  width: 8px;
+  height: 8px;
   border: 1px solid var(--cizgi);
   border-radius: var(--yaricap-tam);
 }
 
+/* Hedef adı başlık değil etiket gibi: 13/600 (JetBrains pencere başlığı "default semibold"). */
 .hedef-adi {
+  overflow: hidden;
   margin: 0;
-  font-size: var(--yazi-16);
+  font-size: var(--yazi-13);
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cubuk-ayirici {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--gri-7);
 }
 
 /*
@@ -1737,10 +1971,10 @@ dialog.diyalog::backdrop {
   color: var(--uyari);
 }
 
-/* Çalıştırma modu rozeti çubuğun solunda; renkleri Rozet türünden. */
+/* Çalıştırma modu rozeti eylemlerin ardından; renkleri Rozet türünden. */
 .mod-rozeti {
   align-self: center;
-  margin-right: auto;
+  margin-left: var(--bosluk-4);
 }
 
 /*
@@ -1768,6 +2002,11 @@ dialog.diyalog::backdrop {
   padding: var(--bosluk-6) var(--bosluk-16);
   border-bottom: 1px solid var(--cizgi);
   font-size: var(--yazi-13);
+}
+
+.uyari-seridi.klasor-hatasi {
+  margin: 0;
+  color: var(--uyari);
 }
 
 .uyari-seridi.autocommit {
@@ -2161,25 +2400,48 @@ dialog.diyalog::backdrop {
   flex: 0 0 auto;
 }
 
+/* Sonuç alanı şeridi: konsol sekmeleriyle aynı dil (32 px, alt çizgili etkin sekme). */
 .sonuc-seridi {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
+  height: var(--serit-sekme);
   border-bottom: 1px solid var(--cizgi);
+  background: var(--kenar-zemin);
 }
 
 .sonuc-seridi .sekmeler {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
   overflow-x: auto;
+  gap: 0;
+  padding: 0;
   border-bottom: none;
 }
 
 .sonuc-seridi .sekme {
+  padding: 0 var(--bosluk-12);
+  border-right: 1px solid var(--cizgi);
+  color: var(--soluk);
   white-space: nowrap;
 }
 
+.sonuc-seridi .sekme:hover {
+  background: var(--hover);
+  color: var(--metin);
+}
+
+.sonuc-seridi .sekme.secili {
+  background: var(--zemin);
+  color: var(--metin);
+}
+
+.sonuc-seridi .sekme:focus-visible {
+  outline-offset: -2px;
+}
+
 .sonuc-alani-dugmesi {
-  margin: 0 var(--bosluk-8) var(--bosluk-2);
+  margin: 0 var(--bosluk-4);
 }
 
 .sonuc-alani .ifade-listesi[hidden] {
@@ -2246,28 +2508,70 @@ dialog.diyalog::backdrop {
   height: var(--grid-satir);
 }
 
+/*
+ * Kolon başlığı: ad, tip ve sıralama ikonu ayrı flex çocukları. Ellipsis yalnızca ada (ve
+ * sığmazsa tipe) uygulanır; sıralama ikonu dar kolonda da görünür kalır.
+ */
 .grid-kolon-basligi {
   position: relative;
+  display: flex;
   flex: none;
+  align-items: center;
   height: var(--grid-baslik);
-  padding: var(--bosluk-4) var(--bosluk-8);
+  padding: 0 var(--bosluk-8);
   border-right: 1px solid var(--cizgi);
-  border-bottom: 1px solid var(--cizgi);
+  border-bottom: 1px solid var(--gri-7);
   font-weight: 600;
 }
 
+.grid-kolon-basligi:has(.grid-siralama):hover {
+  background: var(--hover);
+}
+
 .grid-kolon-adi {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--bosluk-6);
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
   white-space: nowrap;
 }
 
+.grid-kolon-metni {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .grid-kolon-tipi {
-  margin-left: var(--bosluk-6);
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--soluk);
-  font-size: var(--yazi-11);
+  font-family: var(--font-ui);
+  font-size: var(--yazi-12);
   font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.grid-siralama-ikonu {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--vurgu-metin);
+}
+
+/* Sağa yaslı kolonda ikon başta durur; ad sağa dayanır. */
+.grid-kolon-basligi.sag .grid-kolon-adi {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
 }
 
 /* Satır numarası kolonu: yatay kaydırmada solda yapışkan. */
@@ -2277,11 +2581,13 @@ dialog.diyalog::backdrop {
   z-index: 1;
   flex: none;
   height: var(--grid-satir);
-  padding: var(--bosluk-2) var(--bosluk-6);
+  padding: 0 var(--bosluk-6);
   border-right: 1px solid var(--cizgi);
   border-bottom: 1px solid var(--cizgi);
   background: var(--kenar-zemin);
   color: var(--soluk);
+  font-variant-numeric: tabular-nums;
+  line-height: calc(var(--grid-satir) - 1px);
   text-align: right;
 }
 
@@ -2322,10 +2628,27 @@ button.grid-kose:hover,
   touch-action: none;
 }
 
+/* Tutamacın görünür ipucu: üzerine gelince 2 px vurgu çizgisi; çift tık kolonu içeriğe sığdırır. */
+.grid-kolon-tutamaci::after {
+  content: '';
+  position: absolute;
+  top: var(--bosluk-4);
+  bottom: var(--bosluk-4);
+  left: var(--bosluk-2);
+  width: 2px;
+  border-radius: var(--yaricap-kucuk);
+}
+
+.grid-kolon-tutamaci:hover::after {
+  background: var(--vurgu);
+}
+
+/* Hücre metni dikey ortada: satır yüksekliği eksi alt çizgi. */
 .grid-hucresi {
   flex: none;
   height: var(--grid-satir);
-  padding: var(--bosluk-2) var(--bosluk-8);
+  padding: 0 var(--bosluk-8);
+  line-height: calc(var(--grid-satir) - 1px);
   overflow: hidden;
   border-right: 1px solid var(--cizgi);
   border-bottom: 1px solid var(--cizgi);
@@ -2352,11 +2675,16 @@ button.grid-kose:hover,
 
 /* Üzerine gelinen satır; seçili ve değişen hücrenin yarı saydam rengi bunun üstüne biner. */
 .grid-veri-satiri:hover {
-  background: var(--kenar-zemin);
+  background: var(--gri-3);
 }
 
+/* Seçim grid odaktayken mavi, odak başka yerdeyken gri (JetBrains aktif/pasif seçim). */
 .grid-hucresi.secili {
-  background: color-mix(in srgb, var(--vurgu) 16%, transparent);
+  background: var(--secim-pasif);
+}
+
+.sonuc-gridi:focus-within .grid-hucresi.secili {
+  background: var(--secim-aktif);
 }
 
 /* Aktif hücre odakta olmasa da (ör. başka sekmeye geçince) belli kalır. */

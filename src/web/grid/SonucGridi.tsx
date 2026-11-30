@@ -16,7 +16,7 @@ import {
   type PointerEvent,
   type Ref,
 } from 'react';
-import { DEFAULT_LABEL, NULL_LABEL, cellDisplay, initialColumnWidths, type TextWidth } from '../../core/grid/gosterim';
+import { DEFAULT_LABEL, NULL_LABEL, cellDisplay, fitColumnWidth, initialColumnWidths, type TextWidth } from '../../core/grid/gosterim';
 import { CONSOLE_READ_ONLY_REASON, DELETED_REASON, isDefaultCell, type GridRow } from '../../core/grid/bekleyen';
 import { gridCopyShortcut, rowViewShortcut, shortcutKey, type ShortcutId } from '../../core/kisayollar';
 import { MIN_COLUMN_WIDTH, PAGE_ROWS } from '../../core/grid/sabitler';
@@ -36,7 +36,7 @@ const COPY_SHORTCUTS: Partial<Record<CopyFormat, ShortcutId>> = { tsv: 'kopyala'
 
 /** Sabit satır ve başlık yüksekliği (px); satırlar ölçülmez. CSS bunları `--grid-*` olarak alır. */
 const ROW_HEIGHT = 24;
-const HEADER_HEIGHT = 26;
+const HEADER_HEIGHT = 28;
 /** Canvas yoksa yazı genişliği: 12px sabit genişlikli yazının yaklaşık karakter genişliği. */
 const CHAR_PX = 7.5;
 const estimateWidth: TextWidth = (metin) => [...metin].length * CHAR_PX;
@@ -130,6 +130,22 @@ const EDITOR_MAX_LINES = 10;
 
 const SORT_ARIA = { artan: 'ascending', azalan: 'descending' } as const;
 const SORT_ARROW = { artan: <ArrowUp />, azalan: <ArrowDown /> } as const;
+/** Sığdırmada başlığa eklenen sıralama ikonu payı (ikon + aralık, px). */
+const SORT_ICON_PX = 20;
+
+/** Kolon başlığının metni: ad kesilebilir, tip sığmazsa önce o daralır. */
+function KolonBasligi({ ad, tip }: { ad: string; tip: string | null | undefined }) {
+  return (
+    <>
+      <span className="grid-kolon-metni">{ad}</span>
+      {tip && (
+        <span className="grid-kolon-tipi" aria-hidden="true">
+          {tip}
+        </span>
+      )}
+    </>
+  );
+}
 
 /** Sona bu kadar satır kala "daha fazla" bildirilir: sayfa, kaydırma bitmeden gelsin. */
 const NEAR_END_ROWS = 100;
@@ -558,6 +574,16 @@ export function SonucGridi({
     resize.current = { kolon, x: e.clientX, genislik: widths[kolon]! };
   }
 
+  /** Tutamaca çift tık: kolon başlığına ve yüklü satırların en genişine sığar. */
+  function fitColumn(kolon: number) {
+    const grid = scrollRef.current;
+    const header = grid?.querySelector('.grid-kolon-basligi') ?? grid;
+    const cell = grid?.querySelector('.grid-hucresi') ?? grid;
+    const olc = olcum.metinGenisligi ?? ((header && cell && canvasTextWidth(getComputedStyle(cell), getComputedStyle(header))) || estimateWidth);
+    const ek = onKolonTikla ? SORT_ICON_PX : 0;
+    setWidths(widths.map((w, i) => (i === kolon ? fitColumnWidth(basliklar[kolon]!, satirlar, kolon, olc, ek) : w)));
+  }
+
   function onResizeMove(e: PointerEvent<HTMLElement>) {
     const r = resize.current;
     if (!r) return;
@@ -609,29 +635,30 @@ export function SonucGridi({
                     {onKolonTikla ? (
                       // Odak hücrelerde (roving tabindex) kalır; klavyeyle sıralama ORDER BY kutusundan.
                       <button type="button" tabIndex={-1} className="grid-kolon-adi grid-siralama" aria-label={ad} onClick={() => onKolonTikla(c)}>
-                        {ad}
-                        {tipAdi[c] && (
-                          <span className="grid-kolon-tipi" aria-hidden="true">
-                            {tipAdi[c]}
+                        <KolonBasligi ad={ad} tip={tipAdi[c]} />
+                        {/* Ayrı flex çocuğu: ad kesilse de sıralama ikonu görünür kalır. */}
+                        {sort && (
+                          <span className="grid-siralama-ikonu" aria-hidden="true">
+                            {SORT_ARROW[sort]}
                           </span>
                         )}
-                        {sort && <span aria-hidden="true">{SORT_ARROW[sort]}</span>}
                       </button>
                     ) : (
                       <span className="grid-kolon-adi">
-                        {ad}
-                        {tipAdi[c] && (
-                          <span className="grid-kolon-tipi" aria-hidden="true">
-                            {tipAdi[c]}
-                          </span>
-                        )}
+                        <KolonBasligi ad={ad} tip={tipAdi[c]} />
                       </span>
                     )}
                     <span
                       role="separator"
                       aria-orientation="vertical"
                       aria-label={`${ad} genişliği`}
+                      aria-valuenow={widths[c]}
+                      title="Sürükleyin; çift tık içeriğe sığdırır"
                       className="grid-kolon-tutamaci"
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        fitColumn(c);
+                      }}
                       onPointerDown={(e) => onResizeStart(e, c)}
                       onPointerMove={onResizeMove}
                       onPointerUp={() => (resize.current = null)}

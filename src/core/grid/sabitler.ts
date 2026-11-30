@@ -9,3 +9,5 @@ export const CELL_CHARS = 1000;
 /** İlk sayfadan ölçülen kolon genişliğinin sınırları (px). */
 export const MAX_INITIAL_WIDTH = 400;
 export const MIN_COLUMN_WIDTH = 48;
+/** Çift tıkla sığdırmanın üst sınırı (px): uzun metin kolonu ekranı kaplamasın. */
+export const MAX_FIT_WIDTH = 800;

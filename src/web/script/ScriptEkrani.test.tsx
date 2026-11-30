@@ -661,16 +661,23 @@ describe('Script ekranı: Okuma modu', () => {
 describe('Script ekranı: Çalıştırma kaydı', () => {
   const header = () => screen.getByRole('region', { name: 'Hedef' });
 
-  it('hedef başlığındaki bağlantı kayıt klasörünü açar', async () => {
+  /** Araç çubuğunun "⋯" menüsünden kayıt klasörü (başlıkta ayrı bağlantı yok). */
+  const openFolderFromMenu = async (user: ReturnType<typeof setup>['user']) => {
+    await user.click(screen.getByRole('button', { name: 'Diğer eylemler' }));
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Çalıştırma kayıtları klasörünü aç' }));
+  };
+
+  it('"⋯" menüsündeki öğe kayıt klasörünü açar; başlıkta ayrı bir bağlantı yok', async () => {
     const { user, openRunHistoryFolder } = setup();
-    await user.click(within(header()).getByRole('button', { name: 'Çalıştırma kayıtları klasörünü aç' }));
+    expect(within(header()).queryByRole('button', { name: 'Çalıştırma kayıtları klasörünü aç' })).not.toBeInTheDocument();
+    await openFolderFromMenu(user);
     expect(openRunHistoryFolder).toHaveBeenCalledOnce();
   });
 
-  it('klasör açılamazsa nedeni başlıkta görünür', async () => {
+  it('klasör açılamazsa nedeni araç çubuğunun altında görünür', async () => {
     const { user } = setup({ openRunHistoryFolder: vi.fn(() => Promise.reject(new Error('izin yok'))) });
-    await user.click(within(header()).getByRole('button', { name: 'Çalıştırma kayıtları klasörünü aç' }));
-    expect(await within(header()).findByRole('alert')).toHaveTextContent('Kayıt klasörü açılamadı: izin yok');
+    await openFolderFromMenu(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Kayıt klasörü açılamadı: izin yok');
   });
 
   it('kayıt yazılamazsa çalıştırma sürer; uyarı karar kartında kalır', async () => {
@@ -735,11 +742,14 @@ describe('Script ekranı: prod yazma kilidi', () => {
     const header = screen.getByRole('region', { name: 'Hedef' });
     expect(screen.getAllByText(/Salt okunur|YAZMA AÇIK/)).toHaveLength(1);
     expect(within(header).getByRole('button', { name: 'Salt okunur' })).toBe(lockButton());
-    expect(header).not.toHaveClass('yazma-acik');
+    // Kırmızılık hedef grubunu taşıyan konsol araç çubuğunun tamamında.
+    const bar = header.closest('.konsol-cubugu');
+    expect(bar).toHaveClass('prod');
+    expect(bar).not.toHaveClass('yazma-acik');
     await user.click(lockButton());
     expect(screen.getAllByText(/Salt okunur|YAZMA AÇIK/)).toHaveLength(1);
     expect(within(header).getByRole('button', { name: 'YAZMA AÇIK' })).toHaveAttribute('aria-pressed', 'true');
-    expect(header).toHaveClass('yazma-acik');
+    expect(bar).toHaveClass('yazma-acik');
   });
 
   it('düğme yazma modunu tek tıkla açar ve kapatır; çalıştırma onaysız yazma moduyla gider', async () => {
