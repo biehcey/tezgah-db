@@ -1,6 +1,6 @@
 # Sürüm notları
 
-## Yayınlanmamış
+## 0.6.0
 
 - Sekme şeridi: sağ tık menüsü (Kapat, Diğer sekmeleri kapat, Tüm sekmeleri kapat, Soldaki/Sağdaki sekmeleri kapat); orta tık sekmeyi, × düğmesine Alt+tık diğer sekmeleri kapatır. Bekleyen değişikliği olan Tablo sekmesi kapanacaksa önce sorulur.
 - Sekme kısayolları: Alt+W aktif sekmeyi kapatır; Alt+←/→ (macOS'ta ⌃←/→) önceki/sonraki sekmeye geçer. Kısayol sayfasında yeni "Sekmeler" grubu.
