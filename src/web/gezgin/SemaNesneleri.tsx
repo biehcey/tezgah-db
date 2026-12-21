@@ -2,7 +2,7 @@ import type { KeyboardEvent } from 'react';
 import { Folder, Layers, SquareFunction, Table2, View, Workflow, type LucideIcon } from 'lucide-react';
 import type { Connection } from '../../core/baglanti';
 import { compactRowCount, objectLabel, schemaFolders, type ObjectMark, type SchemaFolderKind } from '../../core/gezgin';
-import type { CatalogFunction } from '../../core/katalog';
+import type { CatalogFunction, RelationKind } from '../../core/katalog';
 import type { CatalogEntry } from '../katalog/kataloglar';
 import type { MenuPosition } from '../ortak/Menu';
 import { AcKapaOku } from '../ortak/ikonlar';
@@ -22,7 +22,7 @@ interface Props {
   isOpen: (key: string) => boolean;
   toggle: (key: string, next?: boolean) => void;
   onOpenTable: (connection: Connection, database: string, schema: string, table: string) => void;
-  onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition) => void;
+  onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
   /** Fonksiyon ya da prosedür satırına sağ tık. */
   onFunctionMenu: (fonksiyon: CatalogFunction, at: MenuPosition) => void;
 }
@@ -100,8 +100,10 @@ export function SemaNesneleri(props: Props) {
                               onClick={'iliski' in n ? () => props.onOpenTable(connection, database, schema, n.ad) : undefined}
                               onContextMenu={(e) => {
                                 e.preventDefault();
+                                // Menüden açılan pencere kapanınca odak bu satıra döner.
+                                e.currentTarget.focus();
                                 const at = { x: e.clientX, y: e.clientY };
-                                if ('iliski' in n) props.onTableMenu(connection, database, schema, n.ad, at);
+                                if ('iliski' in n) props.onTableMenu(connection, database, schema, n.ad, at, n.iliski.tur);
                                 else if ('fonksiyon' in n) props.onFunctionMenu(n.fonksiyon, at);
                               }}
                             >
