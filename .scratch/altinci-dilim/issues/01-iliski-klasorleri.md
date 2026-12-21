@@ -8,7 +8,7 @@ Spec: [Solution](../spec.md#solution), [Klasörler (hikâyeler)](../spec.md#klas
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (27de159)
 
 - [x] Ön düzenleme: şema alt ağacı ayrı bileşen; davranış ve mevcut testler değişmez (ayrı commit).
 - [x] core gezgin modülü: katalog + şema adından sıralı klasör ağacı kuran saf fonksiyon (tür, başlık, sayı, nesneler; boş klasörsüz; klasör sırası spec'teki gibi). Sonraki türler (fonksiyon, sequence, index, trigger) eklenebilecek biçimde.
