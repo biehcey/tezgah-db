@@ -8,10 +8,15 @@ Spec: [Klasörler (hikâyeler)](../spec.md#klasörler), [Arama ve tazelik](../sp
 
 **Status:** ready-for-agent
 
-- [ ] server: görünür şemalarla sınırlı sequence sorgusu (şema, ad, sahip tablo ve kolon, identity mi; `pg_depend` `deptype` `a`/`i`), mevcut katalog yükleme ve sürüm mekanizmasından geçer.
-- [ ] core: katalog sequence listesini satırlardan kurar; eksik alanlı satır atlanır; şema, ad sırası.
-- [ ] core gezgin modeli: Sequence'ler klasörü, sahip etiketi, arama metni.
-- [ ] web: klasör, soluk sahip etiketi, "Adı kopyala".
-- [ ] Testler: core (liste kurma, sahipli/sahipsiz/identity, eksik satır); server, sahte Postgres ile (katalog yanıtında `sequenceler`); server, `describePg` ile (serial, identity ve bağımsız sequence doğru sahiple gelir); arayüz, sahte API ile (klasör, etiket, arama).
+- [x] server: görünür şemalarla sınırlı sequence sorgusu (şema, ad, sahip tablo ve kolon, identity mi; `pg_depend` `deptype` `a`/`i`), mevcut katalog yükleme ve sürüm mekanizmasından geçer.
+- [x] core: katalog sequence listesini satırlardan kurar; eksik alanlı satır atlanır; şema, ad sırası.
+- [x] core gezgin modeli: Sequence'ler klasörü, sahip etiketi, arama metni.
+- [x] web: klasör, soluk sahip etiketi, "Adı kopyala".
+- [x] Testler: core (liste kurma, sahipli/sahipsiz/identity, eksik satır); server, sahte Postgres ile (katalog yanıtında `sequenceler`); server, `describePg` ile (serial, identity ve bağımsız sequence doğru sahiple gelir); arayüz, sahte API ile (klasör, etiket, arama).
 
 ## Comments
+
+- Katalog: `Catalog.sequenceler: CatalogSequence[]` (`{ sema, ad, sahip: { tablo, kolon, identity } | null }`); `CatalogRows.sequenceler` isteğe bağlı (verilmezse boş), mevcut `buildCatalog` çağıranları değişmez. Tablosu ya da kolonu eksik sahip `null` sayılır; şemasız/adsız satır atlanır.
+- Gezgin modeli: `SchemaObject` artık `RelationObject | SequenceObject` birleşimi (`'sequence' in n` / `'iliski' in n` ile ayrılır); `SequenceObject.sahipEtiketi` `tablo.kolon` ya da `null`. Sahip etiketi aramaya girmez (spec: ad ve `şema.ad`).
+- Arayüz: menü `onSequenceMenu` ile App'te (`sequenceMenu`), şimdilik yalnızca "Adı kopyala" (`identSql` ile nitelikli ad); "DDL'i göster" ve tıklama ticket 08'de. Sahip etiketi `nesne-isareti` stiliyle; üzerine gelince identity mi `OWNED BY` mı yazar. Klasör ikonu `ListOrdered`.
+- `describePg` testi (`src/server/katalog-sequenceler.test.ts`) `npm run test:pg` ile gerçek Postgres'te geçti (serial, `OWNED BY`, identity, bağımsız).

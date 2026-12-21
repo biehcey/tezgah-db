@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compactRowCount, folderSearchNodes, schemaFolders, searchTree, type SchemaFolder, type SchemaObject, type SearchNode } from './gezgin';
-import type { Catalog, CatalogRelation, RelationKind } from './katalog';
+import type { Catalog, CatalogRelation, CatalogSequence, RelationKind } from './katalog';
 
 const node = (key: string, cocuklar: SearchNode[] = [], metinler = [key]): SearchNode => ({ key, metinler, cocuklar });
 
@@ -50,10 +50,11 @@ const catalogOf = (iliskiler: CatalogRelation[]): Catalog => ({
   kullaniciTipleri: [],
   fonksiyonlar: [],
   fkler: [],
+  sequenceler: [],
 });
 /** Klasörlerin özeti: `başlık sayı: ad[işaret], …`. */
 const outline = (folders: SchemaFolder[]) =>
-  folders.map((f) => `${f.baslik} ${f.sayi}: ${f.nesneler.map((n) => n.ad + (n.isaret ? `[${n.isaret}]` : '')).join(', ')}`);
+  folders.map((f) => `${f.baslik} ${f.sayi}: ${f.nesneler.map((n) => n.ad + ('isaret' in n && n.isaret ? `[${n.isaret}]` : '')).join(', ')}`);
 
 describe('schemaFolders: şemanın klasör ağacı', () => {
   const CATALOG = catalogOf([
@@ -77,7 +78,7 @@ describe('schemaFolders: şemanın klasör ağacı', () => {
   it('klasör türü ve nesnenin ilişkisi taşınır', () => {
     const [tablolar] = schemaFolders(CATALOG, 'raporlar');
     expect(tablolar!.tur).toBe('tablolar');
-    expect(tablolar!.nesneler[0]!.iliski).toBe(CATALOG.iliskiler[6]);
+    expect(tablolar!.nesneler[0]).toMatchObject({ iliski: CATALOG.iliskiler[6] });
   });
 
   it('boş klasör gizlenir; nesnesi olmayan şemada klasör yok', () => {
@@ -99,6 +100,41 @@ describe('schemaFolders: şemanın klasör ağacı', () => {
       expect(searchTree([schemaNode], 'public.aylik')!.gorunen.has('matviewler:aylik_ozet')).toBe(true);
       expect(searchTree([schemaNode], 'Tablolar')!.gorunen.size).toBe(0);
     });
+  });
+});
+
+describe("schemaFolders: Sequence'ler klasörü", () => {
+  const seq = (sema: string, ad: string, sahip: CatalogSequence['sahip'] = null): CatalogSequence => ({ sema, ad, sahip });
+  const CATALOG: Catalog = {
+    ...catalogOf([rel('public', 'siparis', 'r')]),
+    sequenceler: [
+      seq('public', 'fatura_no'),
+      seq('public', 'musteri_id_seq', { tablo: 'musteri', kolon: 'id', identity: true }),
+      seq('public', 'siparis_id_seq', { tablo: 'siparis', kolon: 'id', identity: false }),
+      seq('raporlar', 'rapor_no'),
+    ],
+  };
+
+  it('şemanın bütün sequenceleri ilişki klasörlerinden sonra; kolona bağlı olanın sahip etiketi tablo.kolon', () => {
+    const folders = schemaFolders(CATALOG, 'public');
+    expect(outline(folders)).toEqual(['Tablolar 1: siparis', "Sequence'ler 3: fatura_no, musteri_id_seq, siparis_id_seq"]);
+    const sequences = folders[1]!;
+    expect(sequences.tur).toBe('sequenceler');
+    expect(sequences.nesneler.map((n) => ('sahipEtiketi' in n ? n.sahipEtiketi : undefined))).toEqual([null, 'musteri.id', 'siparis.id']);
+  });
+
+  it('yalnızca sequence’i olan şemada tek klasör; sequence’siz şemada klasör yok', () => {
+    expect(outline(schemaFolders(CATALOG, 'raporlar'))).toEqual(["Sequence'ler 1: rapor_no"]);
+    expect(outline(schemaFolders({ ...CATALOG, sequenceler: [] }, 'public'))).toEqual(['Tablolar 1: siparis']);
+  });
+
+  it('arama sequence adını ve şema.ad’ını bulur, klasörünü açar; sahip etiketi aranmaz', () => {
+    const KEYS = { folder: (f: SchemaFolder) => `klasor:${f.tur}`, object: (f: SchemaFolder, n: SchemaObject) => `${f.tur}:${n.ad}` };
+    const schemaNode = node('public', folderSearchNodes(schemaFolders(CATALOG, 'public'), 'public', KEYS));
+    const r = searchTree([schemaNode], 'public.fatura')!;
+    expect(sorted(r.gorunen)).toEqual(['klasor:sequenceler', 'public', 'sequenceler:fatura_no']);
+    expect(sorted(r.acik)).toEqual(['klasor:sequenceler', 'public']);
+    expect(searchTree([schemaNode], 'musteri.id')!.gorunen.size).toBe(0);
   });
 });
 

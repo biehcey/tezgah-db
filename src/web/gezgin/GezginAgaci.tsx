@@ -49,6 +49,7 @@ interface Props {
   /** Veritabanı ve tablo satırına sağ tık (Yeni konsol, Hedef yap…). */
   onDatabaseMenu: (connection: Connection, database: string, at: MenuPosition) => void;
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition) => void;
+  onSequenceMenu: (connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) => void;
   /** Sürükle-bırakla klasör değişimi; `null` Klasörsüz. */
   onMove: (connection: Connection, folderId: string | null) => void;
   /** Boş listedeki düğmeler. */
@@ -576,6 +577,7 @@ function VeritabaniDugumleri({
                     toggle={toggle}
                     onOpenTable={props.onOpenTable}
                     onTableMenu={props.onTableMenu}
+                    onSequenceMenu={props.onSequenceMenu}
                   />
                 )}
               </li>

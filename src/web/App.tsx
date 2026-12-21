@@ -770,6 +770,11 @@ export function App() {
     ]);
   }
 
+  function sequenceMenu(_connection: Connection, _database: string, schema: string, sequence: string, at: MenuPosition) {
+    const name = `${identSql(schema)}.${identSql(sequence)}`;
+    showMenu(`${schema}.${sequence} menüsü`, at, [{ label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(name, 'Ad') }]);
+  }
+
   function folderMenu(folder: Folder, at: MenuPosition) {
     showMenu(`${folder.name} klasör menüsü`, at, [
       { label: 'Yeniden adlandır', icon: <Pencil />, onSelect: () => setFolderDialog({ kind: 'yeniden-adlandir', folder }) },
@@ -884,6 +889,7 @@ export function App() {
               onFolderMenu={folderMenu}
               onDatabaseMenu={databaseMenu}
               onTableMenu={tableMenu}
+              onSequenceMenu={sequenceMenu}
               onMove={(connection, folderId) => void move(connection, folderId)}
               onImport={() => setImportOpen(true)}
               onNew={() => open({ kind: 'yeni' })}
