@@ -29,6 +29,14 @@ export interface SchemaChildRef {
   ad: string;
 }
 
+/** Index ya da trigger'ın DDL isteği: aynı ad başka tablolarda da olabilir, tablosuyla seçilir. */
+export const childDdlRequest = (child: SchemaChildRef): DdlIstegi => ({
+  tur: child.tur === 'indexler' ? 'index' : 'trigger',
+  sema: child.sema,
+  ad: child.ad,
+  tablo: child.iliski,
+});
+
 interface Props {
   connection: Connection;
   database: string;
@@ -44,11 +52,12 @@ interface Props {
   onOpenTable: (connection: Connection, database: string, schema: string, table: string) => void;
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
   onSequenceMenu: (connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) => void;
-  onShowDdl: (connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) => void;
   /** Fonksiyon ya da prosedür satırına sağ tık. */
   onFunctionMenu: (connection: Connection, database: string, fonksiyon: CatalogFunction, at: MenuPosition) => void;
-  /** Index ya da trigger satırına sağ tık (Adı kopyala). */
+  /** Index ya da trigger satırına sağ tık (DDL'i göster, Adı kopyala). */
   onChildMenu: (connection: Connection, database: string, child: SchemaChildRef, at: MenuPosition) => void;
+  /** DDL görünümünü açan satır tıklaması; `opener` pencere kapanınca odağı geri alır. */
+  onShowDdl: (connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) => void;
 }
 
 /** Klasör türü başına nesne ikonu ve listenin erişilebilir adı (`public tabloları`). */
@@ -99,10 +108,11 @@ const arrowToggle = (toggle: (next: boolean) => void) => (e: KeyboardEvent) => {
 /**
  * Açık şemanın altı: katalogdaki Şema nesneleri türlerine göre sayılı klasörlerde (boş klasör yok).
  * Klasörler kapalı başlar; ←/→ kapatıp açar. Tablo, view ve materialized view'a tıklamak Tablo
- * sekmesini açar; sequence'e tıklamak DDL görünümünü açar. Tablo ve materialized view (view
- * yalnızca trigger'ı varsa) başındaki okla ya da satırda ←/→ ile genişler; altında Index'ler ve
- * Trigger'lar klasörleri. Fonksiyon ve prosedür (aşırı yükleme başına `ad(argümanlar)`) yalnızca
- * sağ tık menüsü sunar. Sequence'in yanında bağlı olduğu `tablo.kolon` soluk yazar.
+ * sekmesini açar; fonksiyon, prosedür (aşırı yükleme başına `ad(argümanlar)`) ve sequence'e
+ * tıklamak DDL görünümünü açar. Tablo ve materialized view (view yalnızca trigger'ı varsa)
+ * başındaki okla ya da satırda ←/→ ile genişler; altında Index'ler ve Trigger'lar klasörleri
+ * (index ya da trigger'a tıklamak DDL görünümünü açar). Sequence'in yanında bağlı olduğu
+ * `tablo.kolon` soluk yazar.
  */
 export function SemaNesneleri(props: Props) {
   const { connection, database, schema, entry, shown, unfiltered, isOpen, toggle } = props;
@@ -134,26 +144,38 @@ export function SemaNesneleri(props: Props) {
           <ul aria-label={`${n.ad} ${liste}`} className="agac-tablolari">
             {c.nesneler
               .filter((i) => full || shown(keys.child(f, n, c, i)))
-              .map((i) => (
-                <li key={i.ad}>
-                  <button
-                    type="button"
-                    className="tablo-adi"
-                    title={i.ad}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      e.currentTarget.focus();
-                      props.onChildMenu(connection, database, { sema: schema, iliski: n.ad, tur: c.tur, ad: i.ad }, { x: e.clientX, y: e.clientY });
-                    }}
-                  >
-                    <span className="tablo-ikonu" aria-hidden="true">
-                      <Icon />
-                    </span>
-                    {i.ad}
-                    <Mark of={i.isaret} />
-                  </button>
-                </li>
-              ))}
+              .map((i) => {
+                const child: SchemaChildRef = {
+                  sema: schema,
+                  iliski: n.ad,
+                  tur: c.tur,
+                  ad: i.ad,
+                };
+                return (
+                  <li key={i.ad}>
+                    <button
+                      type="button"
+                      className="tablo-adi"
+                      title={i.ad}
+                      onClick={(e) => props.onShowDdl(connection, database, childDdlRequest(child), e.currentTarget)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.currentTarget.focus();
+                        props.onChildMenu(connection, database, child, {
+                          x: e.clientX,
+                          y: e.clientY,
+                        });
+                      }}
+                    >
+                      <span className="tablo-ikonu" aria-hidden="true">
+                        <Icon />
+                      </span>
+                      {i.ad}
+                      <Mark of={i.isaret} />
+                    </button>
+                  </li>
+                );
+              })}
           </ul>
         )}
       </li>

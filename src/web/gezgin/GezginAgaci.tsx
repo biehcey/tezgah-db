@@ -53,7 +53,7 @@ interface Props {
   /** `kind`: ilişkinin türü (menüde türe göre öğeler, ör. view'da "DDL'i göster"). */
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
   onSequenceMenu: (connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) => void;
-  /** Satıra tıklamak DDL görünümünü açar (fonksiyon, prosedür, sequence…); pencere kapanınca odak `opener`'a döner. */
+  /** Satıra tıklamak DDL görünümünü açar (fonksiyon, prosedür, sequence, index, trigger); pencere kapanınca odak `opener`'a döner. */
   onShowDdl: (connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) => void;
   onFunctionMenu: (connection: Connection, database: string, fonksiyon: CatalogFunction, at: MenuPosition) => void;
   /** Tablonun altındaki index ya da trigger satırına sağ tık. */
