@@ -6,7 +6,7 @@ Spec: [Tablonun altı (hikâyeler)](../spec.md#tablonun-altı), [Arama ve tazeli
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (63a3756)
 
 - [x] server: görünür şemalarla sınırlı index sorgusu (şema, ilişki, ad, kısıt türü `pk`/`unique`/yok) ve trigger sorgusu (şema, ilişki, ad; `tgisinternal` dışlanır); mevcut yükleme/sürüm mekanizması.
 - [x] core: katalog index ve trigger listelerini kurar; eksik alanlı satır atlanır.
