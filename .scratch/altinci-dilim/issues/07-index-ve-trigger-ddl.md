@@ -6,7 +6,7 @@ Spec: [DDL görünümü (hikâyeler)](../spec.md#ddl-görünümü), [DDL üretim
 
 **Blocked by:** 04, 05
 
-**Status:** ready-for-agent
+**Status:** done (fa464b1)
 
 - [x] server: `index` ve `trigger` türleri (`tablo` parametresiyle; aynı adlı trigger farklı tablolarda olabilir); view/matview okuyucusu trigger ve index metinlerini de okur.
 - [x] core: index ve trigger parçaları (constraint biçimi dahil) ayrı, yeniden kullanılabilir fonksiyonlar; view/matview metni bunları ekler.
