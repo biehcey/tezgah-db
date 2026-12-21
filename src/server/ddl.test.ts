@@ -1,0 +1,165 @@
+import pg from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { ddlSearchParams, type DdlIstegi } from '../core/ddl';
+import { startFakePostgres, type FakePostgres } from './test/sahte-postgres';
+import { createFakeClock } from './test/sahte-saat';
+import { describePg, pgUrl, startTestServer, type TestServer } from './test/sunucu';
+import { addFakeConnection } from './test/yardimcilar';
+
+let t: TestServer;
+let fake: FakePostgres;
+
+beforeEach(async () => {
+  fake = await startFakePostgres({ password: 'gizli' });
+  fake.extendedResultFor = (sql, params) =>
+    sql.includes('pg_get_viewdef') && params[0] === 'public' && params[1] === 'ozet'
+      ? { columns: ['sema', 'ad', 'tanim', 'aciklama'], rows: [['public', 'ozet', ' SELECT 1;', null]], command: 'SELECT 1' }
+      : undefined;
+  t = await startTestServer({ clock: createFakeClock() });
+});
+afterEach(async () => {
+  await t.close();
+  await fake.close();
+});
+
+const ddlUrl = (id: string, query: string, database = 'postgres') => `/api/baglantilar/${id}/veritabanlari/${database}/ddl?${query}`;
+const ddlQuery = (istek: DdlIstegi) => new URLSearchParams(ddlSearchParams(istek)).toString();
+const view = (ad: string, sema = 'public'): DdlIstegi => ({ tur: 'gorunum', sema, ad });
+
+describe('DDL ucu: sahte Postgres', () => {
+  it('view DDL’i 200 { ddl }; adlar bind parametresiyle gider, search_path transaction içinde boşaltılır', async () => {
+    const id = await addFakeConnection(t, fake.port);
+    const res = await t.api('GET', ddlUrl(id, ddlQuery(view('ozet'))));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ddl: 'CREATE OR REPLACE VIEW public.ozet AS\n SELECT 1;\n' });
+    expect(fake.parameters.at(-1)?.slice(0, 2)).toEqual(['public', 'ozet']);
+    const begin = fake.queries.findIndex((q) => q.startsWith('BEGIN'));
+    const searchPath = fake.queries.findIndex((q) => q.includes('search_path'));
+    const read = fake.queries.findIndex((q) => q.includes('pg_get_viewdef'));
+    expect(begin).toBeGreaterThanOrEqual(0);
+    expect(searchPath).toBeGreaterThan(begin);
+    expect(read).toBeGreaterThan(searchPath);
+    expect(fake.queries[searchPath]).toMatch(/SET LOCAL search_path/);
+    expect(fake.queries[read]).not.toContain('ozet');
+  });
+
+  it('erişim anahtarı olmadan 401', async () => {
+    const id = await addFakeConnection(t, fake.port);
+    expect((await t.request(ddlUrl(id, ddlQuery(view('ozet'))))).status).toBe(401);
+  });
+
+  it('nesne yoksa 404 { hata: nesne-yok }', async () => {
+    const id = await addFakeConnection(t, fake.port);
+    const res = await t.api('GET', ddlUrl(id, ddlQuery(view('yok'))));
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ hata: 'nesne-yok' });
+  });
+
+  it('geçersiz parametre 400 ve hedefe bağlanılmaz; bilinmeyen bağlantı 404, yanlış yöntem 405', async () => {
+    const id = await addFakeConnection(t, fake.port);
+    expect((await t.api('GET', ddlUrl(id, 'tur=gorunum&sema=public'))).status).toBe(400);
+    expect((await t.api('GET', ddlUrl(id, 'tur=bilinmez&sema=public&ad=v'))).status).toBe(400);
+    expect((await t.api('GET', ddlUrl(id, 'tur=index&sema=public&ad=i'))).status).toBe(400);
+    expect(fake.attempts).toEqual([]);
+    const missing = await t.api('GET', ddlUrl('yok', ddlQuery(view('ozet'))));
+    expect(missing.status).toBe(404);
+    expect(missing.body.hata).not.toBe('nesne-yok');
+    expect((await t.api('POST', ddlUrl(id, ddlQuery(view('ozet'))))).status).toBe(405);
+  });
+
+  it('Postgres hatası mevcut hedef hatası biçimiyle (502, kod ve Postgres mesajı)', async () => {
+    fake.failOn = (sql) => (sql.includes('pg_get_viewdef') ? { code: '42501', message: 'permission denied for schema gizli' } : undefined);
+    const id = await addFakeConnection(t, fake.port);
+    const res = await t.api('GET', ddlUrl(id, ddlQuery(view('ozet'))));
+    expect(res.status).toBe(502);
+    expect(res.body.hata).toContain('permission denied for schema gizli');
+  });
+
+  it('hedefe bağlanılamazsa katalog ucu gibi 502 ve nedeni (şifre penceresi kodu)', async () => {
+    const id = await addFakeConnection(t, fake.port, { password: 'yanlis' });
+    const res = await t.api('GET', ddlUrl(id, ddlQuery(view('ozet'))));
+    expect(res.status).toBe(502);
+    expect(res.body.kod).toBe('28P01');
+  });
+});
+
+describePg('DDL ucu: gerçek Postgres', () => {
+  const real = new URL(pgUrl ?? 'postgres://localhost');
+  const conn = {
+    host: real.hostname,
+    port: Number(real.port || 5432),
+    user: decodeURIComponent(real.username),
+    password: decodeURIComponent(real.password),
+    database: decodeURIComponent(real.pathname.slice(1)) || 'postgres',
+  };
+  const SCHEMA = 'tezgah_ddl';
+  const OTHER = 'tezgah_ddl_diger';
+  let admin: pg.Client;
+
+  /** Fixture: başka şemadaki tabloya başvuran view, açıklamalı ve tırnak gerektiren adlı matview. */
+  async function createFixture() {
+    await admin.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
+    await admin.query(`CREATE SCHEMA ${SCHEMA}`);
+    await admin.query(`CREATE VIEW ${SCHEMA}.musteri_ozet AS SELECT id, ad FROM ${OTHER}.musteri WHERE id > 0`);
+    await admin.query(`COMMENT ON VIEW ${SCHEMA}.musteri_ozet IS 'Müşteri''lerin özeti'`);
+    await admin.query(`CREATE MATERIALIZED VIEW ${SCHEMA}."Aylık Toplam" AS SELECT count(*) AS adet FROM ${OTHER}.musteri`);
+    await admin.query(`COMMENT ON MATERIALIZED VIEW ${SCHEMA}."Aylık Toplam" IS 'Aylık'`);
+  }
+
+  beforeAll(async () => {
+    admin = new pg.Client(conn);
+    await admin.connect();
+    await admin.query(`DROP SCHEMA IF EXISTS ${OTHER} CASCADE`);
+    await admin.query(`CREATE SCHEMA ${OTHER}`);
+    await admin.query(`CREATE TABLE ${OTHER}.musteri (id int PRIMARY KEY, ad text)`);
+    await createFixture();
+  });
+  afterAll(async () => {
+    await admin.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
+    await admin.query(`DROP SCHEMA IF EXISTS ${OTHER} CASCADE`);
+    await admin.end();
+  });
+
+  const objects: DdlIstegi[] = [
+    { tur: 'gorunum', sema: SCHEMA, ad: 'musteri_ozet' },
+    { tur: 'matview', sema: SCHEMA, ad: 'Aylık Toplam' },
+  ];
+
+  async function readAll(id: string): Promise<string[]> {
+    const out: string[] = [];
+    for (const o of objects) {
+      const res = await t.api('GET', ddlUrl(id, ddlQuery(o), encodeURIComponent(conn.database)));
+      expect(res.status, `${o.tur} ${o.ad}`).toBe(200);
+      out.push(res.body.ddl);
+    }
+    return out;
+  }
+
+  it('gidiş-dönüş: oku → şemayı düşür → okunan metni çalıştır → yeniden oku → aynı; başka şemadaki tablo nitelikli', async () => {
+    const res = await t.api('POST', '/api/baglantilar', { name: 'Gerçek', sslmode: 'prefer', ...conn });
+    const id = res.body.connection.id;
+    const first = await readAll(id);
+    expect(first[0]).toContain(`CREATE OR REPLACE VIEW ${SCHEMA}.musteri_ozet AS`);
+    expect(first[0]).toContain(`FROM ${OTHER}.musteri`);
+    expect(first[0]).toContain(`COMMENT ON VIEW ${SCHEMA}.musteri_ozet IS 'Müşteri''lerin özeti';`);
+    expect(first[1]).toContain(`CREATE MATERIALIZED VIEW ${SCHEMA}."Aylık Toplam" AS`);
+    expect(first[1]).toContain(`COMMENT ON MATERIALIZED VIEW ${SCHEMA}."Aylık Toplam" IS 'Aylık';`);
+
+    await admin.query(`DROP SCHEMA ${SCHEMA} CASCADE`);
+    await admin.query(`CREATE SCHEMA ${SCHEMA}`);
+    // Okunan metin, search_path'e bakmadan (adlar nitelikli) çalışmalı.
+    await admin.query(`SET search_path = pg_catalog`);
+    for (const ddl of first) await admin.query(ddl);
+    await admin.query('RESET search_path');
+
+    expect(await readAll(id)).toEqual(first);
+  });
+
+  it('nesne yoksa 404 nesne-yok (adla aranır, sözdizimi hatası değil)', async () => {
+    const res = await t.api('POST', '/api/baglantilar', { name: 'Gerçek', sslmode: 'prefer', ...conn });
+    const id = res.body.connection.id;
+    const out = await t.api('GET', ddlUrl(id, ddlQuery({ tur: 'gorunum', sema: SCHEMA, ad: 'yok"; DROP' }), encodeURIComponent(conn.database)));
+    expect(out.status).toBe(404);
+    expect(out.body).toEqual({ hata: 'nesne-yok' });
+  });
+});

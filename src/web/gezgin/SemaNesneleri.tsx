@@ -2,6 +2,7 @@ import type { KeyboardEvent } from 'react';
 import { Folder, Layers, Table2, View, type LucideIcon } from 'lucide-react';
 import type { Connection } from '../../core/baglanti';
 import { compactRowCount, schemaFolders, type ObjectMark, type SchemaFolderKind } from '../../core/gezgin';
+import type { RelationKind } from '../../core/katalog';
 import type { CatalogEntry } from '../katalog/kataloglar';
 import type { MenuPosition } from '../ortak/Menu';
 import { AcKapaOku } from '../ortak/ikonlar';
@@ -21,7 +22,7 @@ interface Props {
   isOpen: (key: string) => boolean;
   toggle: (key: string, next?: boolean) => void;
   onOpenTable: (connection: Connection, database: string, schema: string, table: string) => void;
-  onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition) => void;
+  onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
 }
 
 /** Klasör türü başına nesne ikonu ve listenin erişilebilir adı (`public tabloları`). */
@@ -91,7 +92,9 @@ export function SemaNesneleri(props: Props) {
                               onClick={() => props.onOpenTable(connection, database, schema, n.ad)}
                               onContextMenu={(e) => {
                                 e.preventDefault();
-                                props.onTableMenu(connection, database, schema, n.ad, { x: e.clientX, y: e.clientY });
+                                // Menüden açılan pencere kapanınca odak bu satıra döner.
+                                e.currentTarget.focus();
+                                props.onTableMenu(connection, database, schema, n.ad, { x: e.clientX, y: e.clientY }, n.iliski.tur);
                               }}
                             >
                               <span className="tablo-ikonu" aria-hidden="true">

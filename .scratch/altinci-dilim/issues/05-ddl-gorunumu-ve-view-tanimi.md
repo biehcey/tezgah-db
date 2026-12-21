@@ -10,10 +10,10 @@ Bu ticket DDL uç noktasının iskeletini kurar; sonraki türler ona yalnızca k
 
 **Status:** ready-for-agent
 
-- [ ] server: `GET /api/baglantilar/:id/veritabanlari/:db/ddl?tur=&sema=&ad=` (+ türe göre `argumanlar` / `tablo`); erişim anahtarı; hedefin havuzundan kısa ömürlü client (Açık oturum sayılmaz); transaction içinde `SET LOCAL search_path` boş; adlar bind parametresiyle, katalog tablolarında adla aranır; yanıtlar `200 { ddl }`, `400`, `404 { hata: 'nesne-yok' }`, Postgres hatası mevcut biçimle. Bağlanmamış hedefte katalog uç noktasıyla aynı şifre/bağlanma davranışı.
-- [ ] core DDL modülü: view ve matview metni (tanım + açıklama), `;` ile biten ifadeler; tür → okuyucu eşlemesi sonraki türlere açık.
-- [ ] web: DDL görünümü penceresi mevcut diyalog bileşeniyle (odak tuzağı, Esc, odağın dönmesi), salt okunur CodeMirror (mevcut SQL renklendirmesi ve tema), dört durum (yükleniyor, metin, hata, nesne yok), "Kopyala", "Yeni konsolda aç", "Katalogu yenile".
-- [ ] web: view ve matview menüsüne "DDL'i göster"; gezgin satırında Shift+F10 / bağlam menüsü tuşu menüyü açar.
-- [ ] Testler: core (metin, açıklama, tırnak gerektiren ad, ifade bölücüyle bölünme); server, sahte Postgres ile (erişim anahtarı, `400`, `404`, hata iletimi); server, `describePg` ile (view ve matview gidiş-dönüşü: oku → şemayı düşür/yeniden kur → çalıştır → yeniden oku → aynı; başka şemadaki tabloya başvuran view'da ad nitelikli gelir); arayüz, sahte API ile (başlık ve rozet, Kopyala, Yeni konsolda aç hedefi ve aktif sekmenin değişmemesi, `404`'te uyarı ve yenileme isteği, Esc ve odak, Shift+F10).
+- [x] server: `GET /api/baglantilar/:id/veritabanlari/:db/ddl?tur=&sema=&ad=` (+ türe göre `argumanlar` / `tablo`); erişim anahtarı; hedefin havuzundan kısa ömürlü client (Açık oturum sayılmaz); transaction içinde `SET LOCAL search_path` boş; adlar bind parametresiyle, katalog tablolarında adla aranır; yanıtlar `200 { ddl }`, `400`, `404 { hata: 'nesne-yok' }`, Postgres hatası mevcut biçimle. Bağlanmamış hedefte katalog uç noktasıyla aynı şifre/bağlanma davranışı.
+- [x] core DDL modülü: view ve matview metni (tanım + açıklama), `;` ile biten ifadeler; tür → okuyucu eşlemesi sonraki türlere açık.
+- [x] web: DDL görünümü penceresi mevcut diyalog bileşeniyle (odak tuzağı, Esc, odağın dönmesi), salt okunur CodeMirror (mevcut SQL renklendirmesi ve tema), dört durum (yükleniyor, metin, hata, nesne yok), "Kopyala", "Yeni konsolda aç", "Katalogu yenile".
+- [x] web: view ve matview menüsüne "DDL'i göster"; gezgin satırında Shift+F10 / bağlam menüsü tuşu menüyü açar.
+- [x] Testler: core (metin, açıklama, tırnak gerektiren ad, ifade bölücüyle bölünme); server, sahte Postgres ile (erişim anahtarı, `400`, `404`, hata iletimi); server, `describePg` ile (view ve matview gidiş-dönüşü: oku → şemayı düşür/yeniden kur → çalıştır → yeniden oku → aynı; başka şemadaki tabloya başvuran view'da ad nitelikli gelir); arayüz, sahte API ile (başlık ve rozet, Kopyala, Yeni konsolda aç hedefi ve aktif sekmenin değişmemesi, `404`'te uyarı ve yenileme isteği, Esc ve odak, Shift+F10).
 
 ## Comments

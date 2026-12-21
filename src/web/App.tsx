@@ -46,6 +46,7 @@ import { Dugme } from './ortak/Dugme';
 import {
   Copy,
   Crosshair,
+  FileCode,
   FolderInput,
   FolderPlus,
   Import,
@@ -62,6 +63,9 @@ import {
   Unplug,
 } from 'lucide-react';
 import { Diyalog } from './ortak/Diyalog';
+import { DdlGorunumu } from './ddl/DdlGorunumu';
+import type { DdlIstegi } from '../core/ddl';
+import type { RelationKind } from '../core/katalog';
 import { useBildirimler } from './ortak/Bildirimler';
 import { Konsol } from './konsol/Konsol';
 import { targetOfKey, useCatalogs } from './katalog/kataloglar';
@@ -117,6 +121,9 @@ type HostKeyPrompt = {
   resolve: (retry: boolean) => void;
 };
 
+/** İlişki menüsünde "DDL'i göster"in türü: view ve matview; tabloda henüz yok. */
+const RELATION_DDL: Partial<Record<RelationKind, DdlIstegi['tur']>> = { v: 'gorunum', m: 'matview' };
+
 function errorMessage(err: unknown): string {
   if (err instanceof ApiError && err.status === 401) {
     return 'Oturum geçersiz: Tezgah yeniden başlatılmış olabilir. Terminaldeki adresi yeniden açın.';
@@ -147,6 +154,8 @@ export function App() {
   const [deleting, setDeleting] = useState<Connection | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [folderDialog, setFolderDialog] = useState<FolderDialog>(null);
+  /** Açık DDL görünümü: nesnenin hedefi ve isteği. */
+  const [ddlView, setDdlView] = useState<{ connection: Connection; database: string; istek: DdlIstegi } | null>(null);
   /** Hatalar ve kısa geri bildirimler (ör. "URL kopyalandı") toast olarak gösterilir. */
   const bildir = useBildirimler();
   /** Konsol sekmeleri; aktif sekmenin hedefi editörün hedefidir, bağlanmadan da seçilebilir. */
@@ -607,6 +616,7 @@ export function App() {
   }
 
   const closeMenu = useCallback(() => setMenu(null), []);
+  const closeDdl = useCallback(() => setDdlView(null), []);
   const closeFolderDialog = useCallback(() => setFolderDialog(null), []);
   const cancelDelete = useCallback(() => setDeleting(null), []);
 
@@ -693,6 +703,16 @@ export function App() {
     }
   }
 
+  /** DDL metni uzun olabilir: geri bildirimde metin yazılmaz. */
+  async function copyDdl(ddl: string) {
+    try {
+      await navigator.clipboard.writeText(ddl);
+      bildir.basari('DDL kopyalandı.');
+    } catch {
+      bildir.hata('DDL panoya kopyalanamadı.');
+    }
+  }
+
   function connectionMenu(connection: Connection, at: MenuPosition) {
     const targets: MenuItem[] = [
       ...folders.map((f) => ({
@@ -756,8 +776,20 @@ export function App() {
     ]);
   }
 
-  function tableMenu(connection: Connection, database: string, schema: string, table: string, at: MenuPosition) {
+  /**
+   * DDL görünümünü açar. Pencere kapanınca odak `opener`'a (menüyü açan gezgin satırı) döner: menü
+   * öğesi pencere açılırken kaybolur.
+   */
+  function showDdl(connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) {
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    setDdlView({ connection, database, istek });
+  }
+
+  function tableMenu(connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) {
     const name = `${identSql(schema)}.${identSql(table)}`;
+    const ddlTur = kind && RELATION_DDL[kind];
+    // Satır sağ tıkta (ya da Shift+F10'da) odaklanmıştır.
+    const opener = document.activeElement;
     showMenu(`${schema}.${table} menüsü`, at, [
       { label: 'Aç', icon: <Table2 />, onSelect: () => openTable(connection, database, schema, table) },
       {
@@ -765,6 +797,9 @@ export function App() {
         icon: <SquareTerminal />,
         onSelect: () => newConsole({ connectionId: connection.id, database }, `SELECT * FROM ${name};`),
       },
+      ...(ddlTur
+        ? [{ label: "DDL'i göster", icon: <FileCode />, onSelect: () => showDdl(connection, database, { tur: ddlTur, sema: schema, ad: table }, opener) }]
+        : []),
       MENU_SEPARATOR,
       { label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(name, 'Ad') },
     ]);
@@ -1025,6 +1060,21 @@ export function App() {
             edit(id);
           }}
           onClose={closeImportResult}
+        />
+      )}
+      {ddlView && (
+        <DdlGorunumu
+          connection={ddlView.connection}
+          database={ddlView.database}
+          istek={ddlView.istek}
+          onClose={closeDdl}
+          onCopy={(ddl) => void copyDdl(ddl)}
+          onOpenConsole={(ddl) => {
+            setDdlView(null);
+            newConsole({ connectionId: ddlView.connection.id, database: ddlView.database }, ddl);
+          }}
+          onRefreshCatalog={() => catalogs.request({ connectionId: ddlView.connection.id, database: ddlView.database }, 'yenile')}
+          onPasswordNeeded={async (connection, err) => (await askPassword(connection, err)) !== null}
         />
       )}
       {deleting && <SilmeOnayi connection={deleting} onConfirm={() => confirmDelete(deleting)} onCancel={cancelDelete} />}

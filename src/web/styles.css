@@ -3094,6 +3094,31 @@ button.grid-kose:hover,
   width: min(640px, calc(100vw - 32px));
 }
 
+/* DDL görünümü: geniş pencere, script editörünün temasıyla salt okunur metin. */
+.diyalog.ddl-gorunumu {
+  width: min(880px, calc(100vw - 32px));
+}
+
+.ddl-gorunumu .ddl-hedefi {
+  font-size: var(--yazi-13);
+  font-weight: normal;
+}
+
+.ddl-gorunumu .ddl-editoru {
+  height: min(60vh, 560px);
+  border: 1px solid var(--cizgi);
+  border-radius: var(--yaricap-kucuk);
+  overflow: hidden;
+}
+
+.ddl-gorunumu .ddl-notu {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--bosluk-8);
+  padding: var(--bosluk-12) 0;
+}
+
 .sonuc-listesi {
   margin-top: var(--bosluk-12);
 }

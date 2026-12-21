@@ -19,6 +19,7 @@ import { createSessionPasswords } from './oturum-sifreleri';
 import { createFolderRoutes } from './klasorler';
 import { createImportRoutes, type ImportEnvironment } from './ice-aktarma';
 import { createCatalogCache, createCatalogRoutes } from './katalog';
+import { createDdlRoutes } from './ddl';
 import { createTabRoutes, createTabStore } from './konsol-sekmeleri';
 import { createTablePageRoutes } from './tablo-sayfasi';
 import { BodyError, json } from './http';
@@ -111,6 +112,8 @@ export async function startServer(options: ServerOptions): Promise<TezgahServer>
   });
   const databaseRoutes = createDatabaseRoutes({ store, pools, catalogs });
   const catalogRoutes = createCatalogRoutes({ store, catalogs });
+  // DDL görünümü: kısa süreli client, salt okunur; yalnızca kullanıcı eylemiyle çağrılır.
+  const ddlRoutes = createDdlRoutes({ store, pools });
   // Tablo sekmesinin sayfaları: kısa süreli client, salt okunur; Çalıştırma kaydına yazılmaz.
   const tablePageRoutes = createTablePageRoutes({ store, pools, catalogs });
   // "+ Kolon" lint'i: fonksiyon oynaklığı, kısa süreli client.
@@ -165,6 +168,7 @@ export async function startServer(options: ServerOptions): Promise<TezgahServer>
     if (await connectionRoutes(req, res, url.pathname)) return;
     if (await databaseRoutes(req, res, url.pathname)) return;
     if (await catalogRoutes(req, res, url.pathname)) return;
+    if (await ddlRoutes(req, res, url.pathname)) return;
     if (await tablePageRoutes(req, res, url.pathname)) return;
     if (await volatilityRoutes(req, res, url.pathname)) return;
     if (await connectionTestRoutes(req, res, url.pathname)) return;
