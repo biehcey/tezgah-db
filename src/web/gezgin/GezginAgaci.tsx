@@ -4,6 +4,7 @@ import { connectionAddress, isProd, type Connection, type DatabaseSelection } fr
 import { folderSearchNodes, schemaFolders, searchTree, type SearchNode, type TreeSearch } from '../../core/gezgin';
 import type { ImportTestState } from '../../core/ice-aktarma/toplu-baglanti-testi';
 import type { CatalogFunction, RelationKind } from '../../core/katalog';
+import type { DdlIstegi } from '../../core/ddl';
 import { Circle, Ellipsis, Eye, EyeOff, RefreshCw, Star, TriangleAlert } from 'lucide-react';
 import {
   databasePanel,
@@ -55,6 +56,8 @@ interface Props {
   onFunctionMenu: (fonksiyon: CatalogFunction, at: MenuPosition) => void;
   /** Tablonun altındaki index ya da trigger satırına sağ tık. */
   onChildMenu: (connection: Connection, database: string, child: SchemaChildRef, at: MenuPosition) => void;
+  /** DDL görünümünü açan satır tıklaması; `opener` pencere kapanınca odağı geri alır. */
+  onShowDdl: (connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) => void;
   /** Sürükle-bırakla klasör değişimi; `null` Klasörsüz. */
   onMove: (connection: Connection, folderId: string | null) => void;
   /** Boş listedeki düğmeler. */
@@ -593,6 +596,7 @@ function VeritabaniDugumleri({
                     onSequenceMenu={props.onSequenceMenu}
                     onFunctionMenu={props.onFunctionMenu}
                     onChildMenu={props.onChildMenu}
+                    onShowDdl={props.onShowDdl}
                   />
                 )}
               </li>

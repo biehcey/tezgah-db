@@ -8,9 +8,9 @@ Spec: [DDL görünümü (hikâyeler)](../spec.md#ddl-görünümü), [DDL üretim
 
 **Status:** ready-for-agent
 
-- [ ] server: `index` ve `trigger` türleri (`tablo` parametresiyle; aynı adlı trigger farklı tablolarda olabilir); view/matview okuyucusu trigger ve index metinlerini de okur.
-- [ ] core: index ve trigger parçaları (constraint biçimi dahil) ayrı, yeniden kullanılabilir fonksiyonlar; view/matview metni bunları ekler.
-- [ ] web: index ve trigger düğümüne tıklama ve menüde "DDL'i göster".
-- [ ] Testler: core (constraint'e bağlı ve bağlı olmayan index, açıklamalar, sıra); server, `describePg` ile gidiş-dönüş (kısmi ve ifade index'i, unique constraint, `BEFORE`/`AFTER` ve `WHEN`'li trigger, view'ın `INSTEAD OF` trigger'ı, matview index'i); arayüz, sahte API ile (tıklama doğru `tur`, `tablo` ile istek gönderir).
+- [x] server: `index` ve `trigger` türleri (`tablo` parametresiyle; aynı adlı trigger farklı tablolarda olabilir); view/matview okuyucusu trigger ve index metinlerini de okur.
+- [x] core: index ve trigger parçaları (constraint biçimi dahil) ayrı, yeniden kullanılabilir fonksiyonlar; view/matview metni bunları ekler.
+- [x] web: index ve trigger düğümüne tıklama ve menüde "DDL'i göster".
+- [x] Testler: core (constraint'e bağlı ve bağlı olmayan index, açıklamalar, sıra); server, `describePg` ile gidiş-dönüş (kısmi ve ifade index'i, unique constraint, `BEFORE`/`AFTER` ve `WHEN`'li trigger, view'ın `INSTEAD OF` trigger'ı, matview index'i); arayüz, sahte API ile (tıklama doğru `tur`, `tablo` ile istek gönderir).
 
 ## Comments

@@ -1,6 +1,19 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type pg from 'pg';
-import { NESNE_YOK, matviewDdl, parseDdlRequest, viewDdl, type DdlIstegi, type DdlTuru, type DdlYaniti, type ViewSatiri } from '../core/ddl';
+import {
+  NESNE_YOK,
+  indexDdl,
+  matviewDdl,
+  parseDdlRequest,
+  triggerDdl,
+  viewDdl,
+  type DdlIstegi,
+  type DdlTuru,
+  type DdlYaniti,
+  type IndexSatiri,
+  type TriggerSatiri,
+  type ViewSatiri,
+} from '../core/ddl';
 import type { SettingsStore } from './ayar-deposu';
 import { catalogQuery, TargetError, targetQueryError, type PoolManager } from './havuzlar';
 import { json, methodNotAllowed, notFound } from './http';
@@ -17,17 +30,65 @@ const VIEW_SQL = `SELECT n.nspname AS sema, c.relname AS ad, pg_catalog.pg_get_v
   FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind = $3`;
 
-const viewReader =
-  (relkind: 'v' | 'm', generate: (row: ViewSatiri) => string): Reader =>
-  async (client, { sema, ad }) => {
-    const [row] = await catalogQuery<ViewSatiri>(client, VIEW_SQL, [sema, ad, relkind]);
-    return row ? generate(row) : null;
-  };
+/**
+ * Bir ilişkinin index'leri (`$3` verilirse yalnızca o ad). Arkasında PK, unique ya da exclusion
+ * constraint'i olan index'te constraint, index'in kendi tablosunda aranır (FK de `conindid` taşır).
+ */
+const indexSql = (adla: boolean) => `SELECT n.nspname AS sema, c.relname AS tablo, ic.relname AS ad,
+    pg_catalog.pg_get_indexdef(i.indexrelid) AS tanim, pg_catalog.obj_description(i.indexrelid, 'pg_class') AS aciklama,
+    con.conname AS "kisitAdi", pg_catalog.pg_get_constraintdef(con.oid, true) AS "kisitTanimi",
+    pg_catalog.obj_description(con.oid, 'pg_constraint') AS "kisitAciklamasi"
+  FROM pg_catalog.pg_index i
+  JOIN pg_catalog.pg_class ic ON ic.oid = i.indexrelid
+  JOIN pg_catalog.pg_class c ON c.oid = i.indrelid
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  LEFT JOIN pg_catalog.pg_constraint con ON con.conindid = i.indexrelid AND con.conrelid = i.indrelid AND con.contype IN ('p', 'u', 'x')
+  WHERE n.nspname = $1 AND c.relname = $2${adla ? ' AND ic.relname = $3' : ''}
+  ORDER BY ic.relname`;
+
+/** Bir ilişkinin trigger'ları (`$3` verilirse yalnızca o ad); iç trigger'lar (`tgisinternal`) okunmaz. */
+const triggerSql = (adla: boolean) => `SELECT n.nspname AS sema, c.relname AS tablo, t.tgname AS ad,
+    pg_catalog.pg_get_triggerdef(t.oid, true) AS tanim, pg_catalog.obj_description(t.oid, 'pg_trigger') AS aciklama
+  FROM pg_catalog.pg_trigger t
+  JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  WHERE NOT t.tgisinternal AND n.nspname = $1 AND c.relname = $2${adla ? ' AND t.tgname = $3' : ''}
+  ORDER BY t.tgname`;
+
+const ILISKI_INDEXLERI = indexSql(false);
+const TEK_INDEX = indexSql(true);
+const ILISKI_TRIGGERLARI = triggerSql(false);
+const TEK_TRIGGER = triggerSql(true);
+
+const viewReader: Reader = async (client, { sema, ad }) => {
+  const [row] = await catalogQuery<ViewSatiri>(client, VIEW_SQL, [sema, ad, 'v']);
+  if (!row) return null;
+  return viewDdl(row, await catalogQuery<TriggerSatiri>(client, ILISKI_TRIGGERLARI, [sema, ad]));
+};
+
+const matviewReader: Reader = async (client, { sema, ad }) => {
+  const [row] = await catalogQuery<ViewSatiri>(client, VIEW_SQL, [sema, ad, 'm']);
+  if (!row) return null;
+  return matviewDdl(row, await catalogQuery<IndexSatiri>(client, ILISKI_INDEXLERI, [sema, ad]));
+};
+
+/** Index ve trigger: aynı ad başka tablolarda da olabilir (trigger), tablo adıyla seçilir. */
+const indexReader: Reader = async (client, { sema, ad, tablo }) => {
+  const [row] = await catalogQuery<IndexSatiri>(client, TEK_INDEX, [sema, tablo ?? '', ad]);
+  return row ? indexDdl(row) : null;
+};
+
+const triggerReader: Reader = async (client, { sema, ad, tablo }) => {
+  const [row] = await catalogQuery<TriggerSatiri>(client, TEK_TRIGGER, [sema, tablo ?? '', ad]);
+  return row ? triggerDdl(row) : null;
+};
 
 /** Tür → okuyucu. Yeni tür buraya bir okuyucu, `core/ddl.ts`'e bir üretici ekler. */
 const READERS: Partial<Record<DdlTuru, Reader>> = {
-  gorunum: viewReader('v', viewDdl),
-  matview: viewReader('m', matviewDdl),
+  gorunum: viewReader,
+  matview: matviewReader,
+  index: indexReader,
+  trigger: triggerReader,
 };
 
 const PATH = /^\/api\/baglantilar\/([^/]+)\/veritabanlari\/([^/]+)\/ddl$/;

@@ -56,7 +56,11 @@ export function parseDdlRequest(params: SearchParams): DdlIstegi | null {
 
 /** İsteğin URL parametreleri (`new URLSearchParams(...)` için). */
 export function ddlSearchParams(istek: DdlIstegi): Record<string, string> {
-  const params: Record<string, string> = { tur: istek.tur, sema: istek.sema, ad: istek.ad };
+  const params: Record<string, string> = {
+    tur: istek.tur,
+    sema: istek.sema,
+    ad: istek.ad,
+  };
   if (istek.argumanlar !== undefined) params.argumanlar = istek.argumanlar;
   if (istek.tablo !== undefined) params.tablo = istek.tablo;
   return params;
@@ -83,12 +87,81 @@ export interface ViewSatiri {
   aciklama: string | null;
 }
 
-export function viewDdl({ sema, ad, tanim, aciklama }: ViewSatiri): string {
+/** Ad sırası (kod noktası; sunucunun `ORDER BY`'ından bağımsız, kararlı). */
+export const adaGore = <T extends { ad: string }>(liste: readonly T[]): T[] => [...liste].sort((a, b) => (a.ad < b.ad ? -1 : a.ad > b.ad ? 1 : 0));
+
+/** View: tanımı, ada göre trigger'ları (`INSTEAD OF` vb.) ve açıklaması. */
+export function viewDdl({ sema, ad, tanim, aciklama }: ViewSatiri, triggerlar: readonly TriggerSatiri[] = []): string {
   const nitelikli = nitelikliAd(sema, ad);
-  return birlestir([ifade(`CREATE OR REPLACE VIEW ${nitelikli} AS\n${tanim}`), aciklamaIfadesi('VIEW', nitelikli, aciklama)]);
+  return birlestir([
+    ifade(`CREATE OR REPLACE VIEW ${nitelikli} AS\n${tanim}`),
+    ...adaGore(triggerlar).flatMap(triggerIfadeleri),
+    aciklamaIfadesi('VIEW', nitelikli, aciklama),
+  ]);
 }
 
-export function matviewDdl({ sema, ad, tanim, aciklama }: ViewSatiri): string {
+/**
+ * Index: `pg_get_indexdef` ve `obj_description`; PK, unique ya da exclusion constraint'inin
+ * index'iyse (`pg_constraint.conindid`) constraint'in adı, `pg_get_constraintdef` metni ve açıklaması.
+ */
+export interface IndexSatiri {
+  sema: string;
+  /** Index'in ilişkisi (tablo, bölümlü tablo ya da materialized view; aynı şemada). */
+  tablo: string;
+  ad: string;
+  tanim: string;
+  aciklama: string | null;
+  kisitAdi: string | null;
+  kisitTanimi: string | null;
+  kisitAciklamasi: string | null;
+}
+
+/**
+ * Index'in ifadeleri (tablo ve materialized view DDL'i de kullanır): constraint'e bağlıysa
+ * `ALTER TABLE … ADD CONSTRAINT`, değilse `pg_get_indexdef`; ardından açıklamaları.
+ */
+export function indexIfadeleri(i: IndexSatiri): string[] {
+  const tablo = nitelikliAd(i.sema, i.tablo);
+  const kisit =
+    i.kisitAdi !== null && i.kisitTanimi !== null
+      ? [
+          ifade(`ALTER TABLE ${tablo} ADD CONSTRAINT ${identSql(i.kisitAdi)} ${i.kisitTanimi}`),
+          aciklamaIfadesi('CONSTRAINT', `${identSql(i.kisitAdi)} ON ${tablo}`, i.kisitAciklamasi),
+        ]
+      : [ifade(i.tanim)];
+  return [...kisit, aciklamaIfadesi('INDEX', nitelikliAd(i.sema, i.ad), i.aciklama)].filter((s) => s !== null);
+}
+
+export function indexDdl(i: IndexSatiri): string {
+  return birlestir(indexIfadeleri(i));
+}
+
+/** Trigger: `pg_get_triggerdef(oid, true)` ve `obj_description`. */
+export interface TriggerSatiri {
+  sema: string;
+  /** Trigger'ın tablosu ya da view'ı (aynı şemada). */
+  tablo: string;
+  ad: string;
+  tanim: string;
+  aciklama: string | null;
+}
+
+/** Trigger'ın ifadeleri (tablo ve view DDL'i de kullanır): tanımı ve açıklaması. */
+export function triggerIfadeleri(t: TriggerSatiri): string[] {
+  const aciklama = aciklamaIfadesi('TRIGGER', `${identSql(t.ad)} ON ${nitelikliAd(t.sema, t.tablo)}`, t.aciklama);
+  return aciklama === null ? [ifade(t.tanim)] : [ifade(t.tanim), aciklama];
+}
+
+export function triggerDdl(t: TriggerSatiri): string {
+  return birlestir(triggerIfadeleri(t));
+}
+
+/** Materialized view: tanımı, ada göre index'leri ve açıklaması. */
+export function matviewDdl({ sema, ad, tanim, aciklama }: ViewSatiri, indexler: readonly IndexSatiri[] = []): string {
   const nitelikli = nitelikliAd(sema, ad);
-  return birlestir([ifade(`CREATE MATERIALIZED VIEW ${nitelikli} AS\n${tanim}`), aciklamaIfadesi('MATERIALIZED VIEW', nitelikli, aciklama)]);
+  return birlestir([
+    ifade(`CREATE MATERIALIZED VIEW ${nitelikli} AS\n${tanim}`),
+    ...adaGore(indexler).flatMap(indexIfadeleri),
+    aciklamaIfadesi('MATERIALIZED VIEW', nitelikli, aciklama),
+  ]);
 }
