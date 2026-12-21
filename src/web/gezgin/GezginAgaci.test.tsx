@@ -245,20 +245,21 @@ describe('Gezgin ağacı: şemalar, tablolar ve arama', () => {
       expect(within(panel()).getByRole('list', { name: 'public prosedürleri' })).toHaveTextContent('arsivle(gun integer)');
     });
 
-    it('tıklama henüz bir şey açmaz', async () => {
+    it('tıklama sekme açmaz, DDL görünümünü açar', async () => {
       const { user } = setup(withFunctions());
       await openFolder(user, /^Fonksiyonlar /);
       const before = tabs().length;
       await user.click(within(panel()).getByRole('button', { name: 'topla(a integer, b integer)' }));
       expect(tabs()).toHaveLength(before);
       expect(screen.queryByRole('region', { name: /tablosu$/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: "Fonksiyon public.topla(a integer, b integer) DDL'i" })).toBeInTheDocument();
     });
 
     it('sağ tık: "Adı kopyala" şema.ad(kimlik argümanları) kopyalar; tırnak gerektiren ad tırnaklanır', async () => {
       const { user } = setup(withFunctions());
       await openFolder(user, /^Fonksiyonlar /);
       await user.pointer({ keys: '[MouseRight]', target: within(panel()).getByRole('button', { name: /^topla\(a numeric/ }) });
-      expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Adı kopyala']);
+      expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(["DDL'i göster", 'Adı kopyala']);
       await user.click(screen.getByRole('menuitem', { name: 'Adı kopyala' }));
       expect(await navigator.clipboard.readText()).toBe('public.topla(a numeric, b numeric)');
       await user.pointer({ keys: '[MouseRight]', target: within(panel()).getByRole('button', { name: /^Aylık Özet/ }) });

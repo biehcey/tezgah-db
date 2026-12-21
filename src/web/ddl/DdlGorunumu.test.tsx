@@ -2,7 +2,7 @@ import { EditorView } from '@codemirror/view';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { RelationKind } from '../../core/katalog';
+import type { CatalogFunction, FunctionKind, RelationKind } from '../../core/katalog';
 import { ApiError } from '../api/client';
 import { App } from '../App';
 import { editorScript, tabTitle } from '../test/eylemler';
@@ -135,6 +135,71 @@ describe('DDL görünümü', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(row).toHaveFocus();
+  });
+
+  describe('fonksiyon, prosedür ve aggregate', () => {
+    const fn = (ad: string, tur: FunctionKind, argumanlar: string, kimlikArgumanlari = argumanlar): CatalogFunction => ({
+      sema: 'public',
+      ad,
+      tur,
+      argumanlar,
+      kimlikArgumanlari,
+      donus: tur === 'p' ? '' : 'integer',
+      kumeDondurur: false,
+      aciklama: null,
+    });
+
+    function withFunctions() {
+      const fake = withCatalog();
+      fake.catalogs.get('b1/app')!.fonksiyonlar = [
+        fn('topla', 'f', 'a integer, b integer DEFAULT 0', 'a integer, b integer'),
+        fn('topla', 'f', 'a numeric, b numeric'),
+        fn('medyan', 'a', 'numeric'),
+        fn('sira', 'w', ''),
+        fn('arsivle', 'p', 'IN gun integer'),
+      ];
+      fake.ddl = async (_hedef, istek) => `-- ${istek.tur} ${istek.ad}(${istek.argumanlar})\n`;
+      return fake;
+    }
+
+    it('aşırı yüklemeye tıklamak DDL görünümünü açar; istek kimlik argümanlarıyla gider', async () => {
+      const { user, fake } = setup(withFunctions());
+      const row = await objectRow(user, /^Fonksiyonlar /, 'topla(a integer, b integer DEFAULT 0)');
+      await user.click(row);
+      const dialog = screen.getByRole('dialog', { name: /DDL/ });
+      expect(dialog).toHaveAccessibleName("Fonksiyon public.topla(a integer, b integer) DDL'i");
+      await waitFor(() => expect(editorText(dialog)).toBe('-- fonksiyon topla(a integer, b integer)\n'));
+      expect(fake.ddlRequests).toEqual([{ hedef: 'b1/app', tur: 'fonksiyon', sema: 'public', ad: 'topla', argumanlar: 'a integer, b integer' }]);
+      await user.keyboard('{Escape}');
+      expect(row).toHaveFocus();
+    });
+
+    it('aggregate aggregate, window fonksiyon türüyle istenir', async () => {
+      const { user, fake } = setup(withFunctions());
+      await user.click(await objectRow(user, /^Fonksiyonlar /, 'medyan(numeric) aggregate'));
+      expect(screen.getByRole('dialog', { name: /DDL/ })).toHaveAccessibleName("Aggregate public.medyan(numeric) DDL'i");
+      await user.keyboard('{Escape}');
+      await user.click(within(panel()).getByRole('button', { name: /^sira\(\)/ }));
+      expect(fake.ddlRequests.map(({ tur, ad, argumanlar }) => ({ tur, ad, argumanlar }))).toEqual([
+        { tur: 'aggregate', ad: 'medyan', argumanlar: 'numeric' },
+        { tur: 'fonksiyon', ad: 'sira', argumanlar: '' },
+      ]);
+    });
+
+    it('prosedür: tıklama ve menüde "DDL\'i göster"', async () => {
+      const { user, fake } = setup(withFunctions());
+      const row = await objectRow(user, /^Prosedürler /, 'arsivle(IN gun integer)');
+      await user.click(row);
+      expect(fake.ddlRequests.at(-1)).toEqual({ hedef: 'b1/app', tur: 'prosedur', sema: 'public', ad: 'arsivle', argumanlar: 'IN gun integer' });
+      await user.keyboard('{Escape}');
+      await user.pointer({ keys: '[MouseRight]', target: row });
+      expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(["DDL'i göster", 'Adı kopyala']);
+      const dialog = await openDdl(user, row);
+      expect(dialog).toHaveAccessibleName("Prosedür public.arsivle(IN gun integer) DDL'i");
+      expect(fake.ddlRequests).toHaveLength(2);
+      await user.keyboard('{Escape}');
+      expect(row).toHaveFocus();
+    });
   });
 
   it('gezgin satırında Shift+F10 ve bağlam menüsü tuşu menüyü açar; menüden DDL açılıp Esc ile satıra dönülür', async () => {

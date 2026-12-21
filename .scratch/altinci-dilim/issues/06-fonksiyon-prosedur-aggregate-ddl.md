@@ -8,9 +8,11 @@ Spec: [DDL görünümü (hikâyeler)](../spec.md#ddl-görünümü), [DDL üretim
 
 **Status:** ready-for-agent
 
-- [ ] server: `fonksiyon`, `prosedur`, `aggregate` türleri; `argumanlar` ile aşırı yükleme seçimi; bulunamazsa `404`.
-- [ ] core: fonksiyon metni + açıklama; aggregate DDL'i satırlardan (boş alanlar yazılmaz).
-- [ ] web: fonksiyon ve prosedür düğümüne tıklama ve menüde "DDL'i göster".
-- [ ] Testler: core (aggregate alan kombinasyonları, açıklama, tırnak); server, `describePg` ile gidiş-dönüş (iki aşırı yüklemeli fonksiyon, `SETOF` fonksiyon, prosedür, window fonksiyonu, aggregate; her birinde doğru aşırı yükleme); arayüz, sahte API ile (tıklama doğru `tur` ve `argumanlar` ile istek gönderir).
+- [x] server: `fonksiyon`, `prosedur`, `aggregate` türleri; `argumanlar` ile aşırı yükleme seçimi; bulunamazsa `404`.
+- [x] core: fonksiyon metni + açıklama; aggregate DDL'i satırlardan (boş alanlar yazılmaz).
+- [x] web: fonksiyon ve prosedür düğümüne tıklama ve menüde "DDL'i göster".
+- [x] Testler: core (aggregate alan kombinasyonları, açıklama, tırnak); server, `describePg` ile gidiş-dönüş (iki aşırı yüklemeli fonksiyon, `SETOF` fonksiyon, prosedür, window fonksiyonu, aggregate; her birinde doğru aşırı yükleme); arayüz, sahte API ile (tıklama doğru `tur` ve `argumanlar` ile istek gönderir).
 
 ## Comments
+
+- Prosedürün kimlik argümanları `IN` ile gelir (`IN gun integer`); istek bu metni olduğu gibi taşır. `regoper` `pg_catalog.>` gibi nitelikli operatörü `CREATE AGGREGATE` yalnızca `OPERATOR(…)` içinde kabul ettiği için SORTOP o biçimde yazılır. DDL görünümünün başlığı fonksiyon türlerinde kimlik argümanlarını da gösterir. Spec bu üç noktada güncellendi.

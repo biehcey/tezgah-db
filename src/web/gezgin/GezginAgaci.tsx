@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, 
 import type { Folder } from '../../core/ayarlar';
 import { connectionAddress, isProd, type Connection, type DatabaseSelection } from '../../core/baglanti';
 import { folderSearchNodes, schemaFolders, searchTree, type SearchNode, type TreeSearch } from '../../core/gezgin';
+import type { DdlIstegi } from '../../core/ddl';
 import type { ImportTestState } from '../../core/ice-aktarma/toplu-baglanti-testi';
 import type { CatalogFunction, RelationKind } from '../../core/katalog';
 import { Circle, Ellipsis, Eye, EyeOff, RefreshCw, Star, TriangleAlert } from 'lucide-react';
@@ -52,7 +53,9 @@ interface Props {
   /** `kind`: ilişkinin türü (menüde türe göre öğeler, ör. view'da "DDL'i göster"). */
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
   onSequenceMenu: (connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) => void;
-  onFunctionMenu: (fonksiyon: CatalogFunction, at: MenuPosition) => void;
+  onFunctionMenu: (connection: Connection, database: string, fonksiyon: CatalogFunction, at: MenuPosition) => void;
+  /** Şema nesnesine tıklama (fonksiyon, prosedür): DDL görünümü; kapanınca odak `opener`'a döner. */
+  onShowDdl: (connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) => void;
   /** Tablonun altındaki index ya da trigger satırına sağ tık. */
   onChildMenu: (connection: Connection, database: string, child: SchemaChildRef, at: MenuPosition) => void;
   /** Sürükle-bırakla klasör değişimi; `null` Klasörsüz. */
@@ -592,6 +595,7 @@ function VeritabaniDugumleri({
                     onTableMenu={props.onTableMenu}
                     onSequenceMenu={props.onSequenceMenu}
                     onFunctionMenu={props.onFunctionMenu}
+                    onShowDdl={props.onShowDdl}
                     onChildMenu={props.onChildMenu}
                   />
                 )}

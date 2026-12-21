@@ -1,6 +1,19 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type pg from 'pg';
-import { NESNE_YOK, matviewDdl, parseDdlRequest, viewDdl, type DdlIstegi, type DdlTuru, type DdlYaniti, type ViewSatiri } from '../core/ddl';
+import {
+  NESNE_YOK,
+  aggregateDdl,
+  fonksiyonDdl,
+  matviewDdl,
+  parseDdlRequest,
+  viewDdl,
+  type AggregateSatiri,
+  type DdlIstegi,
+  type DdlTuru,
+  type DdlYaniti,
+  type FonksiyonSatiri,
+  type ViewSatiri,
+} from '../core/ddl';
 import type { SettingsStore } from './ayar-deposu';
 import { catalogQuery, TargetError, targetQueryError, type PoolManager } from './havuzlar';
 import { json, methodNotAllowed, notFound } from './http';
@@ -24,10 +37,48 @@ const viewReader =
     return row ? generate(row) : null;
   };
 
+/**
+ * `pg_proc` satırı adla ve kimlik argümanlarıyla seçilir: istek gezginin okuduğu
+ * `pg_get_function_identity_arguments` metnini taşır (`OUT` argümanlar, prosedürde `IN` dahil),
+ * `regprocedure` girdisiyle aynı biçimde değildir. `$4`: kabul edilen `prokind`'ler.
+ */
+const PROC_FROM = `FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = $1 AND p.proname = $2 AND pg_catalog.pg_get_function_identity_arguments(p.oid) = $3 AND p.prokind = ANY($4::"char"[])`;
+
+const FUNCTION_SQL = `SELECT n.nspname AS sema, p.proname AS ad, pg_catalog.pg_get_function_identity_arguments(p.oid) AS "kimlikArgumanlari",
+    pg_catalog.pg_get_functiondef(p.oid) AS tanim, pg_catalog.obj_description(p.oid, 'pg_proc') AS aciklama
+  ${PROC_FROM}`;
+
+/** Fonksiyon (window dahil) ve prosedür: `pg_get_functiondef` aggregate'te çalışmaz. */
+const functionReader =
+  (tur: FonksiyonSatiri['tur'], prokinds: string[]): Reader =>
+  async (client, { sema, ad, argumanlar }) => {
+    const [row] = await catalogQuery<Omit<FonksiyonSatiri, 'tur'>>(client, FUNCTION_SQL, [sema, ad, argumanlar, prokinds]);
+    return row ? fonksiyonDdl({ ...row, tur }) : null;
+  };
+
+/** Aggregate: alanlar `pg_aggregate`'ten metin olarak; boş fonksiyon (`0`) `NULL`. */
+const AGGREGATE_SQL = `SELECT n.nspname AS sema, p.proname AS ad, pg_catalog.pg_get_function_identity_arguments(p.oid) AS "kimlikArgumanlari",
+    a.aggtransfn::text AS sfunc, pg_catalog.format_type(a.aggtranstype, NULL) AS stype,
+    CASE WHEN a.aggfinalfn <> 0 THEN a.aggfinalfn::text END AS finalfunc,
+    CASE WHEN a.aggcombinefn <> 0 THEN a.aggcombinefn::text END AS combinefunc,
+    a.agginitval AS initcond, CASE WHEN a.aggsortop <> 0 THEN a.aggsortop::regoper::text END AS sortop,
+    pg_catalog.obj_description(p.oid, 'pg_proc') AS aciklama
+  FROM pg_catalog.pg_aggregate a JOIN pg_catalog.pg_proc p ON p.oid = a.aggfnoid JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = $1 AND p.proname = $2 AND pg_catalog.pg_get_function_identity_arguments(p.oid) = $3`;
+
+const aggregateReader: Reader = async (client, { sema, ad, argumanlar }) => {
+  const [row] = await catalogQuery<AggregateSatiri>(client, AGGREGATE_SQL, [sema, ad, argumanlar]);
+  return row ? aggregateDdl(row) : null;
+};
+
 /** Tür → okuyucu. Yeni tür buraya bir okuyucu, `core/ddl.ts`'e bir üretici ekler. */
 const READERS: Partial<Record<DdlTuru, Reader>> = {
   gorunum: viewReader('v', viewDdl),
   matview: viewReader('m', matviewDdl),
+  fonksiyon: functionReader('fonksiyon', ['f', 'w']),
+  prosedur: functionReader('prosedur', ['p']),
+  aggregate: aggregateReader,
 };
 
 const PATH = /^\/api\/baglantilar\/([^/]+)\/veritabanlari\/([^/]+)\/ddl$/;

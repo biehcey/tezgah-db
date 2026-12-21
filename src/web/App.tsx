@@ -67,7 +67,7 @@ import {
 } from 'lucide-react';
 import { Diyalog } from './ortak/Diyalog';
 import { DdlGorunumu } from './ddl/DdlGorunumu';
-import type { DdlIstegi } from '../core/ddl';
+import { functionDdlRequest, type DdlIstegi } from '../core/ddl';
 import type { RelationKind } from '../core/katalog';
 import { useBildirimler } from './ortak/Bildirimler';
 import { Konsol } from './konsol/Konsol';
@@ -813,8 +813,11 @@ export function App() {
     showMenu(`${schema}.${sequence} menüsü`, at, [{ label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(name, 'Ad') }]);
   }
 
-  function functionMenu(fonksiyon: CatalogFunction, at: MenuPosition) {
+  function functionMenu(connection: Connection, database: string, fonksiyon: CatalogFunction, at: MenuPosition) {
+    const opener = document.activeElement;
     showMenu(`${fonksiyon.sema}.${fonksiyon.ad} menüsü`, at, [
+      { label: "DDL'i göster", icon: <FileCode />, onSelect: () => showDdl(connection, database, functionDdlRequest(fonksiyon), opener) },
+      MENU_SEPARATOR,
       { label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(functionCopyName(fonksiyon), 'Ad') },
     ]);
   }
@@ -944,6 +947,7 @@ export function App() {
               onTableMenu={tableMenu}
               onSequenceMenu={sequenceMenu}
               onFunctionMenu={functionMenu}
+              onShowDdl={showDdl}
               onChildMenu={childMenu}
               onMove={(connection, folderId) => void move(connection, folderId)}
               onImport={() => setImportOpen(true)}

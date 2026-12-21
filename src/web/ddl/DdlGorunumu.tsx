@@ -86,7 +86,8 @@ export function DdlGorunumu({ connection, database, istek, onClose, onOpenConsol
     await oku();
   }
 
-  const ad = `${istek.sema}.${istek.ad}`;
+  // Aşırı yüklemeler kimlik argümanlarıyla ayrılır.
+  const ad = `${istek.sema}.${istek.ad}${istek.argumanlar === undefined ? '' : `(${istek.argumanlar})`}`;
   const metin = durum.tur === 'metin' ? durum.ddl : null;
   return (
     <Diyalog

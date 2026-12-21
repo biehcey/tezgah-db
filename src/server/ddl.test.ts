@@ -43,6 +43,25 @@ describe('DDL ucu: sahte Postgres', () => {
     expect(fake.queries[read]).not.toContain('ozet');
   });
 
+  it('fonksiyon: şema, ad ve kimlik argümanları bind parametresiyle gider; açıklama imzayla', async () => {
+    fake.extendedResultFor = (sql, params) =>
+      sql.includes('pg_get_functiondef') && params.slice(0, 3).join('|') === 'public|topla|a integer'
+        ? {
+            columns: ['sema', 'ad', 'kimlikArgumanlari', 'tanim', 'aciklama'],
+            rows: [['public', 'topla', 'a integer', 'CREATE OR REPLACE FUNCTION public.topla(a integer)\n', 'Toplar']],
+            command: 'SELECT 1',
+          }
+        : undefined;
+    const id = await addFakeConnection(t, fake.port);
+    const istek: DdlIstegi = { tur: 'fonksiyon', sema: 'public', ad: 'topla', argumanlar: 'a integer' };
+    const res = await t.api('GET', ddlUrl(id, ddlQuery(istek)));
+    expect(res.status).toBe(200);
+    expect(res.body.ddl).toBe("CREATE OR REPLACE FUNCTION public.topla(a integer);\n\nCOMMENT ON FUNCTION public.topla(a integer) IS 'Toplar';\n");
+    const other = await t.api('GET', ddlUrl(id, ddlQuery({ ...istek, argumanlar: 'a numeric' })));
+    expect(other.status).toBe(404);
+    expect((await t.api('GET', ddlUrl(id, ddlQuery({ ...istek, tur: 'aggregate' })))).status).toBe(404);
+  });
+
   it('erişim anahtarı olmadan 401', async () => {
     const id = await addFakeConnection(t, fake.port);
     expect((await t.request(ddlUrl(id, ddlQuery(view('ozet'))))).status).toBe(401);
@@ -104,6 +123,23 @@ describePg('DDL ucu: gerçek Postgres', () => {
     await admin.query(`COMMENT ON VIEW ${SCHEMA}.musteri_ozet IS 'Müşteri''lerin özeti'`);
     await admin.query(`CREATE MATERIALIZED VIEW ${SCHEMA}."Aylık Toplam" AS SELECT count(*) AS adet FROM ${OTHER}.musteri`);
     await admin.query(`COMMENT ON MATERIALIZED VIEW ${SCHEMA}."Aylık Toplam" IS 'Aylık'`);
+    // Fonksiyonlar: iki aşırı yükleme (biri DEFAULT'lu), OUT argümanlı, SETOF, window, prosedür.
+    await admin.query(`CREATE FUNCTION ${SCHEMA}.topla(a integer, b integer DEFAULT 0) RETURNS integer LANGUAGE sql AS 'SELECT a + b'`);
+    await admin.query(`CREATE FUNCTION ${SCHEMA}.topla(a numeric, b numeric) RETURNS numeric LANGUAGE sql AS 'SELECT a + b'`);
+    await admin.query(`COMMENT ON FUNCTION ${SCHEMA}.topla(integer, integer) IS 'tam sayı'`);
+    await admin.query(`COMMENT ON FUNCTION ${SCHEMA}.topla(numeric, numeric) IS 'ondalık'`);
+    await admin.query(`CREATE FUNCTION ${SCHEMA}.bol(a integer, b integer, OUT bolum integer, OUT kalan integer) LANGUAGE sql AS 'SELECT a / b, a % b'`);
+    await admin.query(`CREATE FUNCTION ${SCHEMA}.sayilar(n integer) RETURNS SETOF integer LANGUAGE sql AS 'SELECT generate_series(1, n)'`);
+    await admin.query(`CREATE FUNCTION ${SCHEMA}.sira() RETURNS bigint LANGUAGE internal WINDOW IMMUTABLE AS 'window_row_number'`);
+    await admin.query(`CREATE PROCEDURE ${SCHEMA}."Arşivle"(gun integer) LANGUAGE sql AS 'SELECT gun'`);
+    await admin.query(`COMMENT ON PROCEDURE ${SCHEMA}."Arşivle"(integer) IS 'Eski kayıtlar'`);
+    // Aggregate'ler: şemadaki durum ve son fonksiyonuyla, iki aşırı yükleme; COMBINEFUNC ve SORTOP'lu.
+    await admin.query(`CREATE FUNCTION ${SCHEMA}.ort_adim(numeric[], numeric) RETURNS numeric[] LANGUAGE sql AS 'SELECT array_append($1, $2)'`);
+    await admin.query(`CREATE FUNCTION ${SCHEMA}.ort_son(numeric[]) RETURNS numeric LANGUAGE sql AS 'SELECT avg(x) FROM unnest($1) x'`);
+    await admin.query(`CREATE AGGREGATE ${SCHEMA}.ort(numeric) (SFUNC = ${SCHEMA}.ort_adim, STYPE = numeric[], FINALFUNC = ${SCHEMA}.ort_son, INITCOND = '{}')`);
+    await admin.query(`CREATE AGGREGATE ${SCHEMA}.ort(integer) (SFUNC = int4pl, STYPE = integer, INITCOND = '0')`);
+    await admin.query(`COMMENT ON AGGREGATE ${SCHEMA}.ort(numeric) IS 'Ortalama'`);
+    await admin.query(`CREATE AGGREGATE ${SCHEMA}.enbuyuk(integer) (SFUNC = int4larger, STYPE = integer, COMBINEFUNC = int4larger, SORTOP = >)`);
   }
 
   beforeAll(async () => {
@@ -123,6 +159,18 @@ describePg('DDL ucu: gerçek Postgres', () => {
   const objects: DdlIstegi[] = [
     { tur: 'gorunum', sema: SCHEMA, ad: 'musteri_ozet' },
     { tur: 'matview', sema: SCHEMA, ad: 'Aylık Toplam' },
+    // Gidiş-dönüşte bu sırayla çalıştırılır: aggregate'ler fonksiyonlardan sonra.
+    { tur: 'fonksiyon', sema: SCHEMA, ad: 'topla', argumanlar: 'a integer, b integer' },
+    { tur: 'fonksiyon', sema: SCHEMA, ad: 'topla', argumanlar: 'a numeric, b numeric' },
+    { tur: 'fonksiyon', sema: SCHEMA, ad: 'bol', argumanlar: 'a integer, b integer, OUT bolum integer, OUT kalan integer' },
+    { tur: 'fonksiyon', sema: SCHEMA, ad: 'sayilar', argumanlar: 'n integer' },
+    { tur: 'fonksiyon', sema: SCHEMA, ad: 'sira', argumanlar: '' },
+    { tur: 'prosedur', sema: SCHEMA, ad: 'Arşivle', argumanlar: 'IN gun integer' },
+    { tur: 'fonksiyon', sema: SCHEMA, ad: 'ort_adim', argumanlar: 'numeric[], numeric' },
+    { tur: 'fonksiyon', sema: SCHEMA, ad: 'ort_son', argumanlar: 'numeric[]' },
+    { tur: 'aggregate', sema: SCHEMA, ad: 'ort', argumanlar: 'numeric' },
+    { tur: 'aggregate', sema: SCHEMA, ad: 'ort', argumanlar: 'integer' },
+    { tur: 'aggregate', sema: SCHEMA, ad: 'enbuyuk', argumanlar: 'integer' },
   ];
 
   async function readAll(id: string): Promise<string[]> {
@@ -144,6 +192,22 @@ describePg('DDL ucu: gerçek Postgres', () => {
     expect(first[0]).toContain(`COMMENT ON VIEW ${SCHEMA}.musteri_ozet IS 'Müşteri''lerin özeti';`);
     expect(first[1]).toContain(`CREATE MATERIALIZED VIEW ${SCHEMA}."Aylık Toplam" AS`);
     expect(first[1]).toContain(`COMMENT ON MATERIALIZED VIEW ${SCHEMA}."Aylık Toplam" IS 'Aylık';`);
+    // Her istekte doğru aşırı yükleme gelir.
+    expect(first[2]).toMatch(new RegExp(`^CREATE OR REPLACE FUNCTION ${SCHEMA}\\.topla\\(a integer, b integer DEFAULT 0\\)`));
+    expect(first[2]).toContain(`COMMENT ON FUNCTION ${SCHEMA}.topla(a integer, b integer) IS 'tam sayı';`);
+    expect(first[3]).toContain(`FUNCTION ${SCHEMA}.topla(a numeric, b numeric)`);
+    expect(first[3]).toContain(`IS 'ondalık';`);
+    expect(first[4]).toContain(`FUNCTION ${SCHEMA}.bol(a integer, b integer, OUT bolum integer, OUT kalan integer)`);
+    expect(first[5]).toContain('RETURNS SETOF integer');
+    expect(first[6]).toContain('WINDOW');
+    expect(first[7]).toContain(`CREATE OR REPLACE PROCEDURE ${SCHEMA}."Arşivle"(IN gun integer)`);
+    expect(first[7]).toContain(`COMMENT ON PROCEDURE ${SCHEMA}."Arşivle"(IN gun integer) IS 'Eski kayıtlar';`);
+    expect(first[10]).toBe(
+      `CREATE AGGREGATE ${SCHEMA}.ort(numeric) (\n    SFUNC = ${SCHEMA}.ort_adim,\n    STYPE = numeric[],\n    FINALFUNC = ${SCHEMA}.ort_son,\n    INITCOND = '{}'\n);\n\n` +
+        `COMMENT ON AGGREGATE ${SCHEMA}.ort(numeric) IS 'Ortalama';\n`,
+    );
+    expect(first[11]).toBe(`CREATE AGGREGATE ${SCHEMA}.ort(integer) (\n    SFUNC = int4pl,\n    STYPE = integer,\n    INITCOND = '0'\n);\n`);
+    expect(first[12]).toBe(`CREATE AGGREGATE ${SCHEMA}.enbuyuk(integer) (\n    SFUNC = int4larger,\n    STYPE = integer,\n    COMBINEFUNC = int4larger,\n    SORTOP = OPERATOR(pg_catalog.>)\n);\n`);
 
     await admin.query(`DROP SCHEMA ${SCHEMA} CASCADE`);
     await admin.query(`CREATE SCHEMA ${SCHEMA}`);

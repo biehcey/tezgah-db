@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from 'react';
 import { ArrowDownAZ, Folder, Layers, ListOrdered, SquareFunction, Table2, View, Workflow, Zap, type LucideIcon } from 'lucide-react';
 import type { Connection } from '../../core/baglanti';
+import { functionDdlRequest, type DdlIstegi } from '../../core/ddl';
 import {
   compactRowCount,
   objectLabel,
@@ -44,7 +45,9 @@ interface Props {
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
   onSequenceMenu: (connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) => void;
   /** Fonksiyon ya da prosedür satırına sağ tık. */
-  onFunctionMenu: (fonksiyon: CatalogFunction, at: MenuPosition) => void;
+  onFunctionMenu: (connection: Connection, database: string, fonksiyon: CatalogFunction, at: MenuPosition) => void;
+  /** DDL görünümü; kapanınca odak `opener`'a (tıklanan satır) döner. */
+  onShowDdl: (connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) => void;
   /** Index ya da trigger satırına sağ tık (Adı kopyala). */
   onChildMenu: (connection: Connection, database: string, child: SchemaChildRef, at: MenuPosition) => void;
 }
@@ -177,8 +180,11 @@ export function SemaNesneleri(props: Props) {
           type="button"
           className="tablo-adi"
           title={`${schema}.${label}`}
-          // Fonksiyon, prosedür ve sequence'e tıklamak henüz bir şey açmaz (DDL görünümü ayrı ticket).
-          onClick={'iliski' in n ? () => props.onOpenTable(connection, database, schema, n.ad) : undefined}
+          // İlişki Tablo sekmesinde, fonksiyon ve prosedür DDL görünümünde açılır.
+          onClick={(e) => {
+            if ('iliski' in n) props.onOpenTable(connection, database, schema, n.ad);
+            else if ('fonksiyon' in n) props.onShowDdl(connection, database, functionDdlRequest(n.fonksiyon), e.currentTarget);
+          }}
           onKeyDown={cocuklar ? arrowToggle((next) => toggle(key, next)) : undefined}
           onContextMenu={(e) => {
             e.preventDefault();
@@ -186,7 +192,7 @@ export function SemaNesneleri(props: Props) {
             e.currentTarget.focus();
             const at = { x: e.clientX, y: e.clientY };
             if ('iliski' in n) props.onTableMenu(connection, database, schema, n.ad, at, n.iliski.tur);
-            else if ('fonksiyon' in n) props.onFunctionMenu(n.fonksiyon, at);
+            else if ('fonksiyon' in n) props.onFunctionMenu(connection, database, n.fonksiyon, at);
             else props.onSequenceMenu(connection, database, schema, n.ad, at);
           }}
         >

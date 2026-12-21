@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ddlSearchParams, matviewDdl, parseDdlRequest, viewDdl } from './ddl';
+import { aggregateDdl, ddlSearchParams, fonksiyonDdl, matviewDdl, parseDdlRequest, viewDdl } from './ddl';
 import { splitStatements } from './ifade-bolme';
 
 const statements = (ddl: string) => splitStatements(ddl).map((s) => s.text);
@@ -33,6 +33,80 @@ describe('DDL: materialized view', () => {
     const ddl = matviewDdl({ sema: 'rapor', ad: 'aylik', tanim: " SELECT 'a;b'::text AS x;", aciklama: 'Aylık' });
     expect(ddl).toBe("CREATE MATERIALIZED VIEW rapor.aylik AS\n SELECT 'a;b'::text AS x;\n\nCOMMENT ON MATERIALIZED VIEW rapor.aylik IS 'Aylık';\n");
     expect(statements(ddl)).toHaveLength(2);
+  });
+});
+
+const TOPLA_DEF = `CREATE OR REPLACE FUNCTION public.topla(a integer, b integer DEFAULT 0)
+ RETURNS integer
+ LANGUAGE sql
+AS $function$ SELECT a + b; $function$
+`;
+
+describe('DDL: fonksiyon ve prosedür', () => {
+  it('pg_get_functiondef olduğu gibi, tek ; ile; gövdedeki ; bölünmez', () => {
+    const ddl = fonksiyonDdl({ tur: 'fonksiyon', sema: 'public', ad: 'topla', kimlikArgumanlari: 'a integer, b integer', tanim: TOPLA_DEF, aciklama: null });
+    expect(ddl).toBe(`${TOPLA_DEF.trimEnd()};\n`);
+    expect(statements(ddl)).toHaveLength(1);
+  });
+
+  it('açıklama kimlik argümanlarıyla COMMENT ON FUNCTION; tırnak gerektiren ad ve tek tırnak', () => {
+    const ddl = fonksiyonDdl({ tur: 'fonksiyon', sema: 'Satış', ad: 'Aylık Özet', kimlikArgumanlari: 'yil integer', tanim: 'CREATE OR REPLACE FUNCTION x', aciklama: "Yıl'ın özeti" });
+    expect(ddl).toBe(`CREATE OR REPLACE FUNCTION x;\n\nCOMMENT ON FUNCTION "Satış"."Aylık Özet"(yil integer) IS 'Yıl''ın özeti';\n`);
+    expect(statements(ddl)).toHaveLength(2);
+  });
+
+  it('prosedürde COMMENT ON PROCEDURE; argümansız imza ()', () => {
+    const ddl = fonksiyonDdl({ tur: 'prosedur', sema: 's', ad: 'arsivle', kimlikArgumanlari: '', tanim: 'CREATE OR REPLACE PROCEDURE s.arsivle()\n LANGUAGE sql\nAS $procedure$ SELECT 1 $procedure$\n', aciklama: 'Arşiv' });
+    expect(ddl).toBe("CREATE OR REPLACE PROCEDURE s.arsivle()\n LANGUAGE sql\nAS $procedure$ SELECT 1 $procedure$;\n\nCOMMENT ON PROCEDURE s.arsivle() IS 'Arşiv';\n");
+  });
+});
+
+describe('DDL: aggregate', () => {
+  const bos = { finalfunc: null, combinefunc: null, initcond: null, sortop: null, aciklama: null };
+
+  it('yalnızca SFUNC ve STYPE: boş alanlar yazılmaz; tek ifade', () => {
+    const ddl = aggregateDdl({ sema: 'public', ad: 'topla', kimlikArgumanlari: 'integer', sfunc: 'int4pl', stype: 'integer', ...bos });
+    expect(ddl).toBe('CREATE AGGREGATE public.topla(integer) (\n    SFUNC = int4pl,\n    STYPE = integer\n);\n');
+    expect(statements(ddl)).toHaveLength(1);
+  });
+
+  it('bütün alanlar sırayla; INITCOND literal olarak; açıklama COMMENT ON AGGREGATE', () => {
+    const ddl = aggregateDdl({
+      sema: 'Rapor',
+      ad: 'medyan',
+      kimlikArgumanlari: 'numeric',
+      sfunc: '"Rapor".medyan_adim',
+      stype: 'numeric[]',
+      finalfunc: '"Rapor".medyan_son',
+      combinefunc: 'array_cat',
+      initcond: "{}'",
+      sortop: '<',
+      aciklama: 'Ortanca',
+    });
+    expect(ddl).toBe(
+      'CREATE AGGREGATE "Rapor".medyan(numeric) (\n' +
+        '    SFUNC = "Rapor".medyan_adim,\n' +
+        '    STYPE = numeric[],\n' +
+        '    FINALFUNC = "Rapor".medyan_son,\n' +
+        '    COMBINEFUNC = array_cat,\n' +
+        "    INITCOND = '{}''',\n" +
+        '    SORTOP = <\n' +
+        ');\n\n' +
+        'COMMENT ON AGGREGATE "Rapor".medyan(numeric) IS \'Ortanca\';\n',
+    );
+    expect(statements(ddl)).toHaveLength(2);
+  });
+
+  it('şema nitelikli sıralama operatörü OPERATOR(…) içinde', () => {
+    expect(aggregateDdl({ sema: 's', ad: 'enbuyuk', kimlikArgumanlari: 'integer', sfunc: 'int4larger', stype: 'integer', ...bos, sortop: 'pg_catalog.>' })).toBe(
+      'CREATE AGGREGATE s.enbuyuk(integer) (\n    SFUNC = int4larger,\n    STYPE = integer,\n    SORTOP = OPERATOR(pg_catalog.>)\n);\n',
+    );
+  });
+
+  it('argümansız aggregate (*) ve yalnızca INITCOND', () => {
+    expect(aggregateDdl({ sema: 's', ad: 'say', kimlikArgumanlari: '*', sfunc: 'int8inc', stype: 'bigint', ...bos, initcond: '0' })).toBe(
+      "CREATE AGGREGATE s.say(*) (\n    SFUNC = int8inc,\n    STYPE = bigint,\n    INITCOND = '0'\n);\n",
+    );
   });
 });
 

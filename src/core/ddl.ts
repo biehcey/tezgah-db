@@ -6,6 +6,7 @@
  */
 import type { SearchParams } from './gecmis-filtresi';
 import { sqlLiteral } from './grid/sql';
+import type { CatalogFunction } from './katalog';
 import { identSql } from './tamamlama/adlar';
 
 export const DDL_TURLERI = ['tablo', 'gorunum', 'matview', 'fonksiyon', 'prosedur', 'aggregate', 'sequence', 'index', 'trigger'] as const;
@@ -54,6 +55,12 @@ export function parseDdlRequest(params: SearchParams): DdlIstegi | null {
   return istek;
 }
 
+/** Fonksiyon klasöründeki aşırı yüklemenin DDL isteği: window fonksiyonu `fonksiyon`, aggregate `aggregate`. */
+export function functionDdlRequest(f: CatalogFunction): DdlIstegi {
+  const tur: DdlTuru = f.tur === 'p' ? 'prosedur' : f.tur === 'a' ? 'aggregate' : 'fonksiyon';
+  return { tur, sema: f.sema, ad: f.ad, argumanlar: f.kimlikArgumanlari };
+}
+
 /** İsteğin URL parametreleri (`new URLSearchParams(...)` için). */
 export function ddlSearchParams(istek: DdlIstegi): Record<string, string> {
   const params: Record<string, string> = { tur: istek.tur, sema: istek.sema, ad: istek.ad };
@@ -91,4 +98,55 @@ export function viewDdl({ sema, ad, tanim, aciklama }: ViewSatiri): string {
 export function matviewDdl({ sema, ad, tanim, aciklama }: ViewSatiri): string {
   const nitelikli = nitelikliAd(sema, ad);
   return birlestir([ifade(`CREATE MATERIALIZED VIEW ${nitelikli} AS\n${tanim}`), aciklamaIfadesi('MATERIALIZED VIEW', nitelikli, aciklama)]);
+}
+
+/** Fonksiyon (window dahil) ve prosedür: `pg_get_functiondef` ve `obj_description`. */
+export interface FonksiyonSatiri {
+  tur: 'fonksiyon' | 'prosedur';
+  sema: string;
+  ad: string;
+  /** `pg_get_function_identity_arguments`: açıklamanın imzası. */
+  kimlikArgumanlari: string;
+  tanim: string;
+  aciklama: string | null;
+}
+
+export function fonksiyonDdl({ tur, sema, ad, kimlikArgumanlari, tanim, aciklama }: FonksiyonSatiri): string {
+  const imza = `${nitelikliAd(sema, ad)}(${kimlikArgumanlari})`;
+  return birlestir([ifade(tanim), aciklamaIfadesi(tur === 'prosedur' ? 'PROCEDURE' : 'FUNCTION', imza, aciklama)]);
+}
+
+/**
+ * Aggregate: `pg_aggregate` alanları metin olarak (fonksiyonlar `regproc`, tip `format_type`, sıralama
+ * operatörü `regoper`); boş alan `null`. Moving-aggregate ve paralel güvenlik alanları yazılmaz.
+ */
+export interface AggregateSatiri {
+  sema: string;
+  ad: string;
+  kimlikArgumanlari: string;
+  sfunc: string;
+  stype: string;
+  finalfunc: string | null;
+  combinefunc: string | null;
+  initcond: string | null;
+  sortop: string | null;
+  aciklama: string | null;
+}
+
+export function aggregateDdl(row: AggregateSatiri): string {
+  const imza = `${nitelikliAd(row.sema, row.ad)}(${row.kimlikArgumanlari})`;
+  const alanlar: [string, string | null][] = [
+    ['SFUNC', row.sfunc],
+    ['STYPE', row.stype],
+    ['FINALFUNC', row.finalfunc],
+    ['COMBINEFUNC', row.combinefunc],
+    ['INITCOND', row.initcond === null ? null : sqlLiteral(row.initcond)],
+    // `regoper` görünmeyen operatörü `şema.op` yazar; o biçim yalnızca `OPERATOR(…)` içinde geçerli.
+    ['SORTOP', row.sortop?.includes('.') ? `OPERATOR(${row.sortop})` : row.sortop],
+  ];
+  const govde = alanlar
+    .filter((a): a is [string, string] => a[1] !== null)
+    .map(([ad, deger]) => `    ${ad} = ${deger}`)
+    .join(',\n');
+  return birlestir([ifade(`CREATE AGGREGATE ${imza} (\n${govde}\n)`), aciklamaIfadesi('AGGREGATE', imza, row.aciklama)]);
 }
