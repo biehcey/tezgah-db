@@ -6,7 +6,7 @@ Spec: [Testing Decisions](../spec.md#testing-decisions), [Further Notes](../spec
 
 **Blocked by:** 06, 07, 08, 09
 
-**Status:** ready-for-agent
+**Status:** done (00ea0e0)
 
 - [x] server, `describePg` ile: tam fixture (spec'teki liste) üzerinde tek gidiş-dönüş testi; nesneler arası bağımlılık sırası (sequence → tablo → index/trigger → view → matview) testte kurulur.
 - [ ] Görsel tur: açık ve koyu temada, 900×700 ve geniş pencerede ekran görüntüleri; bulunan sorunlar düzeltilir ya da bu dosyanın Comments'ine yazılır.
