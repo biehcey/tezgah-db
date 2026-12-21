@@ -8,9 +8,9 @@ Spec: [DDL görünümü (hikâyeler)](../spec.md#ddl-görünümü), [Menü](../s
 
 **Status:** ready-for-agent
 
-- [ ] server: `tablo` türü; kolon, constraint, partition, foreign tablo, index, trigger ve açıklama satırlarını okur (ifade metinleri `pg_get_expr`, `pg_get_constraintdef`, `pg_get_partkeydef` ile).
-- [ ] core: tablo DDL üreticisi (collation yalnızca tipin varsayılanından farklıysa; constraint sırası; partition ve foreign biçimleri; tırnak gerektiren tablo ve kolon adları).
-- [ ] web: tablo menüsünde "DDL'i göster"; "Aç" ve "Yeni konsolda SELECT" kalır.
-- [ ] Testler: core (her kolon özelliği, collation, constraint sırası, bölümlü tablo, partition, foreign tablo, açıklamalar, ifade bölücüyle bölünme); server, `describePg` ile gidiş-dönüş (identity, generated, collation'lı kolon, check/FK/exclusion, başka şemaya FK, bölümlü tablo ve partition'ı, index'ler, trigger, açıklamalar); arayüz, sahte API ile (menü öğesi ve istek).
+- [x] server: `tablo` türü; kolon, constraint, partition, foreign tablo, index, trigger ve açıklama satırlarını okur (ifade metinleri `pg_get_expr`, `pg_get_constraintdef`, `pg_get_partkeydef` ile).
+- [x] core: tablo DDL üreticisi (collation yalnızca tipin varsayılanından farklıysa; constraint sırası; partition ve foreign biçimleri; tırnak gerektiren tablo ve kolon adları).
+- [x] web: tablo menüsünde "DDL'i göster"; "Aç" ve "Yeni konsolda SELECT" kalır.
+- [x] Testler: core (her kolon özelliği, collation, constraint sırası, bölümlü tablo, partition, foreign tablo, açıklamalar, ifade bölücüyle bölünme); server, `describePg` ile gidiş-dönüş (identity, generated, collation'lı kolon, check/FK/exclusion, başka şemaya FK, bölümlü tablo ve partition'ı, index'ler, trigger, açıklamalar); arayüz, sahte API ile (menü öğesi ve istek).
 
 ## Comments

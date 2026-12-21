@@ -8,6 +8,7 @@ import {
   matviewDdl,
   parseDdlRequest,
   sequenceDdl,
+  tabloDdl,
   triggerDdl,
   viewDdl,
   type AggregateSatiri,
@@ -16,7 +17,10 @@ import {
   type DdlYaniti,
   type FonksiyonSatiri,
   type IndexSatiri,
+  type KisitSatiri,
+  type KolonSatiri,
   type SequenceSatiri,
+  type TabloSatiri,
   type TriggerSatiri,
   type ViewSatiri,
 } from '../core/ddl';
@@ -39,6 +43,8 @@ const VIEW_SQL = `SELECT n.nspname AS sema, c.relname AS ad, pg_catalog.pg_get_v
 /**
  * Bir ilişkinin index'leri (`$3` verilirse yalnızca o ad). Arkasında PK, unique ya da exclusion
  * constraint'i olan index'te constraint, index'in kendi tablosunda aranır (FK de `conindid` taşır).
+ * İlişkinin listesinde ebeveynin index'inden türeyen partition index'leri (`pg_inherits`) okunmaz:
+ * partition oluşturulurken kendiliğinden kurulurlar.
  */
 const indexSql = (adla: boolean) => `SELECT n.nspname AS sema, c.relname AS tablo, ic.relname AS ad,
     pg_catalog.pg_get_indexdef(i.indexrelid) AS tanim, pg_catalog.obj_description(i.indexrelid, 'pg_class') AS aciklama,
@@ -49,16 +55,27 @@ const indexSql = (adla: boolean) => `SELECT n.nspname AS sema, c.relname AS tabl
   JOIN pg_catalog.pg_class c ON c.oid = i.indrelid
   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
   LEFT JOIN pg_catalog.pg_constraint con ON con.conindid = i.indexrelid AND con.conrelid = i.indrelid AND con.contype IN ('p', 'u', 'x')
-  WHERE n.nspname = $1 AND c.relname = $2${adla ? ' AND ic.relname = $3' : ''}
+  WHERE n.nspname = $1 AND c.relname = $2${
+    adla ? ' AND ic.relname = $3' : ' AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_inherits ih WHERE ih.inhrelid = i.indexrelid)'
+  }
   ORDER BY ic.relname`;
 
-/** Bir ilişkinin trigger'ları (`$3` verilirse yalnızca o ad); iç trigger'lar (`tgisinternal`) okunmaz. */
+/**
+ * Bir ilişkinin trigger'ları (`$3` verilirse yalnızca o ad); iç trigger'lar (`tgisinternal`) okunmaz.
+ * İlişkinin listesinde ebeveynin trigger'ından kopyalananlar (`pg_depend` `P`, Postgres 13+; daha eskide
+ * iç trigger'dırlar) okunmaz: partition oluşturulurken kendiliğinden kurulurlar.
+ */
 const triggerSql = (adla: boolean) => `SELECT n.nspname AS sema, c.relname AS tablo, t.tgname AS ad,
     pg_catalog.pg_get_triggerdef(t.oid, true) AS tanim, pg_catalog.obj_description(t.oid, 'pg_trigger') AS aciklama
   FROM pg_catalog.pg_trigger t
   JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-  WHERE NOT t.tgisinternal AND n.nspname = $1 AND c.relname = $2${adla ? ' AND t.tgname = $3' : ''}
+  WHERE NOT t.tgisinternal AND n.nspname = $1 AND c.relname = $2${
+    adla
+      ? ' AND t.tgname = $3'
+      : ` AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_trigger'::regclass
+    AND d.objid = t.oid AND d.refclassid = 'pg_catalog.pg_trigger'::regclass AND d.deptype = 'P')`
+  }
   ORDER BY t.tgname`;
 
 const ILISKI_INDEXLERI = indexSql(false);
@@ -76,6 +93,65 @@ const matviewReader: Reader = async (client, { sema, ad }) => {
   const [row] = await catalogQuery<ViewSatiri>(client, VIEW_SQL, [sema, ad, 'm']);
   if (!row) return null;
   return matviewDdl(row, await catalogQuery<IndexSatiri>(client, ILISKI_INDEXLERI, [sema, ad]));
+};
+
+/**
+ * Tablo, bölümlü tablo ve foreign tablo. Partition'ın ebeveyni `pg_inherits`'ten, sınırı
+ * `relpartbound`'dan; foreign tablonun sunucusu ve seçenekleri (`text[]`) `pg_foreign_table`'dan.
+ */
+const TABLE_SQL = `SELECT n.nspname AS sema, c.relname AS ad, c.relkind::text AS tur,
+    CASE WHEN c.relkind = 'p' THEN pg_catalog.pg_get_partkeydef(c.oid) END AS "bolumAnahtari",
+    pn.nspname AS "ebeveynSema", pc.relname AS "ebeveynAd",
+    CASE WHEN c.relispartition THEN pg_catalog.pg_get_expr(c.relpartbound, c.oid) END AS "bolumSiniri",
+    fs.srvname AS sunucu, ft.ftoptions AS secenekler, pg_catalog.obj_description(c.oid, 'pg_class') AS aciklama
+  FROM pg_catalog.pg_class c
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  LEFT JOIN pg_catalog.pg_inherits ih ON c.relispartition AND ih.inhrelid = c.oid
+  LEFT JOIN pg_catalog.pg_class pc ON pc.oid = ih.inhparent
+  LEFT JOIN pg_catalog.pg_namespace pn ON pn.oid = pc.relnamespace
+  LEFT JOIN pg_catalog.pg_foreign_table ft ON ft.ftrelid = c.oid
+  LEFT JOIN pg_catalog.pg_foreign_server fs ON fs.oid = ft.ftserver
+  WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind IN ('r', 'p', 'f')`;
+
+/** Kolonlar `attnum` sırasıyla; varsayılan ve generated ifadesi aynı `pg_attrdef` satırından. */
+const COLUMNS_SQL = `SELECT a.attname AS ad, pg_catalog.format_type(a.atttypid, a.atttypmod) AS tip,
+    cn.nspname AS "collationSema", co.collname AS collation, a.attcollation = ty.typcollation AS "tipCollationu",
+    CASE WHEN a.attgenerated = '' THEN pg_catalog.pg_get_expr(ad.adbin, ad.adrelid) END AS varsayilan,
+    CASE WHEN a.attgenerated <> '' THEN pg_catalog.pg_get_expr(ad.adbin, ad.adrelid) END AS generated,
+    NULLIF(a.attgenerated::text, '') AS "generatedTur", NULLIF(a.attidentity::text, '') AS identity,
+    a.attnotnull AS "notNull", pg_catalog.col_description(a.attrelid, a.attnum) AS aciklama
+  FROM pg_catalog.pg_attribute a
+  JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  JOIN pg_catalog.pg_type ty ON ty.oid = a.atttypid
+  LEFT JOIN pg_catalog.pg_collation co ON co.oid = a.attcollation
+  LEFT JOIN pg_catalog.pg_namespace cn ON cn.oid = co.collnamespace
+  LEFT JOIN pg_catalog.pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
+  WHERE n.nspname = $1 AND c.relname = $2 AND a.attnum > 0 AND NOT a.attisdropped
+  ORDER BY a.attnum`;
+
+/**
+ * Tablonun kendi constraint'leri: NOT NULL (`n`, kolonda yazılır) ve constraint trigger'ları (`t`)
+ * dışında; ebeveynden gelenler (`conislocal` değil) ve partition'lar için kopyalananlar (`conparentid`) okunmaz.
+ */
+const CONSTRAINTS_SQL = `SELECT con.conname AS ad, con.contype::text AS tur, pg_catalog.pg_get_constraintdef(con.oid, true) AS tanim,
+    pg_catalog.obj_description(con.oid, 'pg_constraint') AS aciklama
+  FROM pg_catalog.pg_constraint con
+  JOIN pg_catalog.pg_class c ON c.oid = con.conrelid
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = $1 AND c.relname = $2 AND con.contype IN ('p', 'u', 'c', 'f', 'x') AND con.conislocal AND con.conparentid = 0`;
+
+const tableReader: Reader = async (client, { sema, ad }) => {
+  const [tablo] = await catalogQuery<TabloSatiri>(client, TABLE_SQL, [sema, ad]);
+  if (!tablo) return null;
+  const params = [sema, ad];
+  return tabloDdl({
+    tablo,
+    kolonlar: await catalogQuery<KolonSatiri>(client, COLUMNS_SQL, params),
+    kisitlar: await catalogQuery<KisitSatiri>(client, CONSTRAINTS_SQL, params),
+    indexler: await catalogQuery<IndexSatiri>(client, ILISKI_INDEXLERI, params),
+    triggerlar: await catalogQuery<TriggerSatiri>(client, ILISKI_TRIGGERLARI, params),
+  });
 };
 
 /** Index ve trigger: aynı ad başka tablolarda da olabilir (trigger), tablo adıyla seçilir. */
@@ -147,7 +223,8 @@ const sequenceReader: Reader = async (client, { sema, ad }) => {
 };
 
 /** Tür → okuyucu. Yeni tür buraya bir okuyucu, `core/ddl.ts`'e bir üretici ekler. */
-const READERS: Partial<Record<DdlTuru, Reader>> = {
+const READERS: Record<DdlTuru, Reader> = {
+  tablo: tableReader,
   gorunum: viewReader,
   matview: matviewReader,
   fonksiyon: functionReader('fonksiyon', ['f', 'w']),
@@ -179,10 +256,6 @@ export function createDdlRoutes({ store, pools }: { store: SettingsStore; pools:
       return true;
     }
     const read = READERS[istek.tur];
-    if (!read) {
-      json(res, 400, { hata: `Bu tür için DDL henüz yok: ${istek.tur}` });
-      return true;
-    }
     const id = decodeURIComponent(match[1]!);
     const database = decodeURIComponent(match[2]!);
     const connection = (await store.read()).connections.find((c) => c.id === id);

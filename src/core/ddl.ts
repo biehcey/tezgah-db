@@ -159,6 +159,116 @@ export function triggerDdl(t: TriggerSatiri): string {
   return birlestir(triggerIfadeleri(t));
 }
 
+/**
+ * Tablo (`relkind` `r`), bölümlü tablo (`p`) ve foreign tablo (`f`): `pg_class` satırı. Partition'da
+ * ebeveyn ve sınır (`pg_get_expr(relpartbound)`: `FOR VALUES …` ya da `DEFAULT`), bölümlü tabloda
+ * `pg_get_partkeydef`, foreign tabloda sunucu ve `ftoptions` (`ad=değer`).
+ */
+export interface TabloSatiri {
+  sema: string;
+  ad: string;
+  tur: 'r' | 'p' | 'f';
+  bolumAnahtari: string | null;
+  ebeveynSema: string | null;
+  ebeveynAd: string | null;
+  bolumSiniri: string | null;
+  sunucu: string | null;
+  secenekler: string[] | null;
+  aciklama: string | null;
+}
+
+/** Kolon (`attnum` sırasıyla); ifadeler `pg_get_expr` metni. */
+export interface KolonSatiri {
+  ad: string;
+  /** `format_type(atttypid, atttypmod)`. */
+  tip: string;
+  collationSema: string | null;
+  collation: string | null;
+  /** Kolonun collation'ı tipin varsayılanı mı (`attcollation = typcollation`). */
+  tipCollationu: boolean;
+  varsayilan: string | null;
+  /** Generated kolonun ifadesi; `generatedTur` `s` (stored) ya da `v` (virtual, Postgres 18). */
+  generated: string | null;
+  generatedTur: 's' | 'v' | null;
+  /** `attidentity`: `a` (ALWAYS), `d` (BY DEFAULT). */
+  identity: 'a' | 'd' | null;
+  notNull: boolean;
+  aciklama: string | null;
+}
+
+/** Tablonun kendi (`conislocal`) constraint'i: `p`, `u`, `c`, `f`, `x`; tanım `pg_get_constraintdef`. */
+export interface KisitSatiri {
+  ad: string;
+  tur: 'p' | 'u' | 'c' | 'f' | 'x';
+  tanim: string;
+  aciklama: string | null;
+}
+
+export interface TabloDdlGirdisi {
+  tablo: TabloSatiri;
+  kolonlar: readonly KolonSatiri[];
+  kisitlar: readonly KisitSatiri[];
+  /** Tablonun index'leri; constraint'e bağlı olanlar constraint olarak yazıldığından yalnızca açıklamalarıyla. */
+  indexler: readonly IndexSatiri[];
+  triggerlar: readonly TriggerSatiri[];
+}
+
+const KISIT_SIRASI = ['p', 'u', 'c', 'f', 'x'] as const;
+
+function kolonTanimi(k: KolonSatiri): string {
+  const parcalar = [identSql(k.ad), k.tip];
+  if (k.collation !== null && !k.tipCollationu)
+    parcalar.push(`COLLATE ${k.collationSema === null ? identSql(k.collation) : nitelikliAd(k.collationSema, k.collation)}`);
+  if (k.varsayilan !== null) parcalar.push(`DEFAULT ${k.varsayilan}`);
+  if (k.generated !== null) parcalar.push(`GENERATED ALWAYS AS (${k.generated}) ${k.generatedTur === 'v' ? 'VIRTUAL' : 'STORED'}`);
+  if (k.identity !== null) parcalar.push(`GENERATED ${k.identity === 'a' ? 'ALWAYS' : 'BY DEFAULT'} AS IDENTITY`);
+  if (k.notNull) parcalar.push('NOT NULL');
+  return parcalar.join(' ');
+}
+
+/** `ftoptions` öğesi `ad=değer`: değer `=` içerebilir, ilk `=`'ten bölünür. */
+function secenek(oge: string): string {
+  const i = oge.indexOf('=');
+  return i < 0 ? identSql(oge) : `${identSql(oge.slice(0, i))} ${sqlLiteral(oge.slice(i + 1))}`;
+}
+
+/**
+ * Tablo: `CREATE [FOREIGN] TABLE` (kolonlar, ardından constraint'ler PK, unique, check, FK, exclusion
+ * ve ada göre); partition'da kolonlar ebeveynden gelir (`PARTITION OF … FOR VALUES …`), yalnızca kendi
+ * constraint'leri yazılır. Ardından constraint dışı index'ler, trigger'lar ve açıklamalar.
+ */
+export function tabloDdl({ tablo: t, kolonlar, kisitlar, indexler, triggerlar }: TabloDdlGirdisi): string {
+  const nitelikli = nitelikliAd(t.sema, t.ad);
+  const partition = t.ebeveynAd !== null && t.ebeveynSema !== null && t.bolumSiniri !== null;
+  const siraliKisitlar = adaGore(kisitlar).sort((a, b) => KISIT_SIRASI.indexOf(a.tur) - KISIT_SIRASI.indexOf(b.tur));
+  const ogeler = [
+    ...(partition ? [] : kolonlar.map(kolonTanimi)),
+    ...siraliKisitlar.map((k) => `CONSTRAINT ${identSql(k.ad)} ${k.tanim}`),
+  ];
+  const govde = ogeler.length === 0 ? '' : `(\n${ogeler.map((o) => `    ${o}`).join(',\n')}\n)`;
+  const satirlar = [`CREATE ${t.tur === 'f' ? 'FOREIGN TABLE' : 'TABLE'} ${nitelikli}`];
+  if (partition) {
+    satirlar[0] += ` PARTITION OF ${nitelikliAd(t.ebeveynSema!, t.ebeveynAd!)}${govde ? ` ${govde}` : ''}`;
+    satirlar.push(t.bolumSiniri!);
+  } else satirlar[0] += ` ${govde || '()'}`;
+  if (t.tur === 'p' && t.bolumAnahtari !== null) satirlar.push(`PARTITION BY ${t.bolumAnahtari}`);
+  if (t.tur === 'f' && t.sunucu !== null) {
+    satirlar.push(`SERVER ${identSql(t.sunucu)}`);
+    if (t.secenekler?.length) satirlar.push(`OPTIONS (${t.secenekler.map(secenek).join(', ')})`);
+  }
+  const indexIfadeleriTablo = adaGore(indexler).flatMap((i) =>
+    i.kisitAdi === null ? indexIfadeleri(i) : [aciklamaIfadesi('INDEX', nitelikliAd(i.sema, i.ad), i.aciklama)],
+  );
+  return birlestir([
+    ifade(satirlar.join('\n')),
+    ...indexIfadeleriTablo,
+    ...adaGore(triggerlar).flatMap(triggerIfadeleri),
+    aciklamaIfadesi(t.tur === 'f' ? 'FOREIGN TABLE' : 'TABLE', nitelikli, t.aciklama),
+    ...kolonlar.map((k) => aciklamaIfadesi('COLUMN', `${nitelikli}.${identSql(k.ad)}`, k.aciklama)),
+    ...siraliKisitlar.map((k) => aciklamaIfadesi('CONSTRAINT', `${identSql(k.ad)} ON ${nitelikli}`, k.aciklama)),
+  ]);
+}
+
 /** Materialized view: tanımı, ada göre index'leri ve açıklaması. */
 export function matviewDdl({ sema, ad, tanim, aciklama }: ViewSatiri, indexler: readonly IndexSatiri[] = []): string {
   const nitelikli = nitelikliAd(sema, ad);

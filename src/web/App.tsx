@@ -124,8 +124,8 @@ type HostKeyPrompt = {
   resolve: (retry: boolean) => void;
 };
 
-/** İlişki menüsünde "DDL'i göster"in türü: view ve matview; tabloda henüz yok. */
-const RELATION_DDL: Partial<Record<RelationKind, DdlIstegi['tur']>> = { v: 'gorunum', m: 'matview' };
+/** İlişki menüsünde "DDL'i göster"in türü: tablo (bölümlü ve foreign dahil), view, matview. */
+const RELATION_DDL: Record<RelationKind, DdlIstegi['tur']> = { r: 'tablo', p: 'tablo', f: 'tablo', v: 'gorunum', m: 'matview' };
 
 function errorMessage(err: unknown): string {
   if (err instanceof ApiError && err.status === 401) {

@@ -69,16 +69,35 @@ describe('DDL görünümü', () => {
     expect(fake.ddlRequests).toEqual([{ hedef: 'b1/app', tur: 'gorunum', sema: 'public', ad: 'musteri_ozet' }]);
   });
 
-  it('materialized view menüsünden matview türüyle istenir; tablo menüsünde henüz yok', async () => {
+  it('materialized view menüsünden matview türüyle istenir', async () => {
     const { user, fake } = setup();
     const row = await objectRow(user, /^Materialized view/, 'aylik');
     const dialog = await openDdl(user, row);
     expect(dialog).toHaveAccessibleName("Materialized view public.aylik DDL'i");
     expect(fake.ddlRequests.at(-1)).toMatchObject({ tur: 'matview', ad: 'aylik' });
+  });
+
+  it('tablo menüsü: "Aç", "Yeni konsolda SELECT" kalır, "DDL\'i göster" tablo türüyle ister; tıklama Tablo sekmesini açar', async () => {
+    const fake = withCatalog();
+    const rel = (ad: string, tur: RelationKind) => ({ sema: 'public', ad, tur, kolonlar: [], pk: [], reltuples: -1 });
+    fake.catalogs.set('b1/app', emptyCatalog({ iliskiler: [rel('musteri', 'r'), rel('satis', 'p'), rel('uzak', 'f')] }));
+    fake.ddl = async (_hedef, istek) => `CREATE TABLE public.${istek.ad} ();\n`;
+    const { user } = setup(fake);
+    const row = await objectRow(user, /^Tablolar /, 'musteri');
+    await user.pointer({ keys: '[MouseRight]', target: row });
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Aç', 'Yeni konsolda SELECT', "DDL'i göster", 'Adı kopyala']);
+    await user.click(screen.getByRole('menuitem', { name: "DDL'i göster" }));
+    const dialog = screen.getByRole('dialog', { name: /DDL/ });
+    expect(dialog).toHaveAccessibleName("Tablo public.musteri DDL'i");
+    await waitFor(() => expect(editorText(dialog)).toBe('CREATE TABLE public.musteri ();\n'));
     await user.keyboard('{Escape}');
-    await user.click(within(panel()).getByRole('button', { name: /^Tablolar / }));
-    await user.pointer({ keys: '[MouseRight]', target: within(panel()).getByRole('button', { name: 'musteri' }) });
-    expect(screen.queryByRole('menuitem', { name: "DDL'i göster" })).not.toBeInTheDocument();
+    for (const name of ['satis bölümlü', 'uzak foreign']) {
+      await openDdl(user, within(panel()).getByRole('button', { name }));
+      await user.keyboard('{Escape}');
+    }
+    expect(fake.ddlRequests).toEqual(['musteri', 'satis', 'uzak'].map((ad) => ({ hedef: 'b1/app', tur: 'tablo', sema: 'public', ad })));
+    await user.click(within(panel()).getByRole('button', { name: 'musteri' }));
+    expect(await screen.findByRole('region', { name: 'public.musteri tablosu' })).toBeInTheDocument();
   });
 
   it('okunurken yükleniyor; Postgres hatası pencerede görünür', async () => {
