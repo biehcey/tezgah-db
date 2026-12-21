@@ -30,9 +30,22 @@ import { json, methodNotAllowed, notFound } from './http';
 
 /**
  * Bir türün okuyucusu: katalogdan (adla, bind parametreleriyle) okur ve core'daki üreticiyle metni
- * kurar; nesne yoksa `null` (`404`). `search_path` boşken çalışır: `pg_get_*def` adları nitelikli.
+ * kurar; nesne yoksa `null` (`404`). Metni okumadan önce `search_path`'i (transaction içinde)
+ * boşaltır: `pg_get_*def` adları nitelikli verir.
  */
 type Reader = (client: pg.ClientBase, istek: DdlIstegi) => Promise<string | null>;
+
+async function clearSearchPath(client: pg.ClientBase): Promise<void> {
+  await client.query("SET LOCAL search_path = ''");
+}
+
+/** Nesneyi doğrudan adla bulan okuyucu: `search_path` en başta boşaltılır. */
+const qualified =
+  (reader: Reader): Reader =>
+  async (client, istek) => {
+    await clearSearchPath(client);
+    return reader(client, istek);
+  };
 
 /** View ve matview: `relkind` ile ayrılır; `pg_get_viewdef(oid, true)` biçimli metni verir. */
 const VIEW_SQL = `SELECT n.nspname AS sema, c.relname AS ad, pg_catalog.pg_get_viewdef(c.oid, true) AS tanim,
@@ -170,18 +183,32 @@ const triggerReader: Reader = async (client, { sema, ad, tablo }) => {
  * `pg_get_function_identity_arguments` metnini taşır (`OUT` argümanlar, prosedürde `IN` dahil),
  * `regprocedure` girdisiyle aynı biçimde değildir. `$4`: kabul edilen `prokind`'ler.
  */
-const PROC_FROM = `FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+const PROC_LOOKUP_SQL = `SELECT p.oid::text AS oid FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = $1 AND p.proname = $2 AND pg_catalog.pg_get_function_identity_arguments(p.oid) = $3 AND p.prokind = ANY($4::"char"[])`;
+
+/**
+ * Fonksiyonun OID'i, katalogla aynı metni üretmek için `search_path` boşaltılmadan aranır: katalog
+ * okuması oturumun `search_path`'iyle çalışır, kullanıcı tipi (`x mytype`) yolda olunca niteliksizdir.
+ * Ardından yol boşaltılır: DDL metni nitelikli okunur.
+ */
+async function lookupProc(client: pg.ClientBase, { sema, ad, argumanlar }: DdlIstegi, prokinds: string[]): Promise<string | null> {
+  const [row] = await catalogQuery<{ oid: string }>(client, PROC_LOOKUP_SQL, [sema, ad, argumanlar, prokinds]);
+  await clearSearchPath(client);
+  return row?.oid ?? null;
+}
 
 const FUNCTION_SQL = `SELECT n.nspname AS sema, p.proname AS ad, pg_catalog.pg_get_function_identity_arguments(p.oid) AS "kimlikArgumanlari",
     pg_catalog.pg_get_functiondef(p.oid) AS tanim, pg_catalog.obj_description(p.oid, 'pg_proc') AS aciklama
-  ${PROC_FROM}`;
+  FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  WHERE p.oid = $1::oid`;
 
 /** Fonksiyon (window dahil) ve prosedür: `pg_get_functiondef` aggregate'te çalışmaz. */
 const functionReader =
   (tur: FonksiyonSatiri['tur'], prokinds: string[]): Reader =>
-  async (client, { sema, ad, argumanlar }) => {
-    const [row] = await catalogQuery<Omit<FonksiyonSatiri, 'tur'>>(client, FUNCTION_SQL, [sema, ad, argumanlar, prokinds]);
+  async (client, istek) => {
+    const oid = await lookupProc(client, istek, prokinds);
+    if (oid === null) return null;
+    const [row] = await catalogQuery<Omit<FonksiyonSatiri, 'tur'>>(client, FUNCTION_SQL, [oid]);
     return row ? fonksiyonDdl({ ...row, tur }) : null;
   };
 
@@ -193,10 +220,12 @@ const AGGREGATE_SQL = `SELECT n.nspname AS sema, p.proname AS ad, pg_catalog.pg_
     a.agginitval AS initcond, CASE WHEN a.aggsortop <> 0 THEN a.aggsortop::regoper::text END AS sortop,
     pg_catalog.obj_description(p.oid, 'pg_proc') AS aciklama
   FROM pg_catalog.pg_aggregate a JOIN pg_catalog.pg_proc p ON p.oid = a.aggfnoid JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-  WHERE n.nspname = $1 AND p.proname = $2 AND pg_catalog.pg_get_function_identity_arguments(p.oid) = $3`;
+  WHERE p.oid = $1::oid`;
 
-const aggregateReader: Reader = async (client, { sema, ad, argumanlar }) => {
-  const [row] = await catalogQuery<AggregateSatiri>(client, AGGREGATE_SQL, [sema, ad, argumanlar]);
+const aggregateReader: Reader = async (client, istek) => {
+  const oid = await lookupProc(client, istek, ['a']);
+  if (oid === null) return null;
+  const [row] = await catalogQuery<AggregateSatiri>(client, AGGREGATE_SQL, [oid]);
   return row ? aggregateDdl(row) : null;
 };
 
@@ -224,15 +253,15 @@ const sequenceReader: Reader = async (client, { sema, ad }) => {
 
 /** Tür → okuyucu. Yeni tür buraya bir okuyucu, `core/ddl.ts`'e bir üretici ekler. */
 const READERS: Record<DdlTuru, Reader> = {
-  tablo: tableReader,
-  gorunum: viewReader,
-  matview: matviewReader,
+  tablo: qualified(tableReader),
+  gorunum: qualified(viewReader),
+  matview: qualified(matviewReader),
   fonksiyon: functionReader('fonksiyon', ['f', 'w']),
   prosedur: functionReader('prosedur', ['p']),
   aggregate: aggregateReader,
-  sequence: sequenceReader,
-  index: indexReader,
-  trigger: triggerReader,
+  sequence: qualified(sequenceReader),
+  index: qualified(indexReader),
+  trigger: qualified(triggerReader),
 };
 
 const PATH = /^\/api\/baglantilar\/([^/]+)\/veritabanlari\/([^/]+)\/ddl$/;
@@ -240,7 +269,7 @@ const PATH = /^\/api\/baglantilar\/([^/]+)\/veritabanlari\/([^/]+)\/ddl$/;
 /**
  * `GET …/veritabanlari/:db/ddl?tur=&sema=&ad=` (+ `argumanlar` / `tablo`): nesnenin DDL metni.
  * Hedefin havuzundan kısa süreli client (oturum sayılmaz), salt okunur transaction; `search_path`
- * transaction içinde boşaltılır. Hedef hatası katalog ucu gibi `502`.
+ * okuyucuda, transaction içinde boşaltılır. Hedef hatası katalog ucu gibi `502`.
  */
 export function createDdlRoutes({ store, pools }: { store: SettingsStore; pools: PoolManager }) {
   return async function handle(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<boolean> {
@@ -267,7 +296,6 @@ export function createDdlRoutes({ store, pools }: { store: SettingsStore; pools:
       const ddl = await pools.withClient(connection, database, async (client, discard) => {
         try {
           await client.query('BEGIN READ ONLY');
-          await client.query("SET LOCAL search_path = ''");
           const text = await read(client, istek);
           await client.query('COMMIT');
           return text;

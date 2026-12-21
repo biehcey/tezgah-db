@@ -43,20 +43,28 @@ describe('DDL ucu: sahte Postgres', () => {
     expect(fake.queries[read]).not.toContain('ozet');
   });
 
-  it('fonksiyon: şema, ad ve kimlik argümanları bind parametresiyle gider; açıklama imzayla', async () => {
-    fake.extendedResultFor = (sql, params) =>
-      sql.includes('pg_get_functiondef') && params.slice(0, 3).join('|') === 'public|topla|a integer'
-        ? {
-            columns: ['sema', 'ad', 'kimlikArgumanlari', 'tanim', 'aciklama'],
-            rows: [['public', 'topla', 'a integer', 'CREATE OR REPLACE FUNCTION public.topla(a integer)\n', 'Toplar']],
-            command: 'SELECT 1',
-          }
-        : undefined;
+  it('fonksiyon: şema, ad ve kimlik argümanları bind parametresiyle, search_path boşaltılmadan aranır; açıklama imzayla', async () => {
+    fake.extendedResultFor = (sql, params) => {
+      if (sql.includes('p.prokind = ANY') && params.slice(0, 3).join('|') === 'public|topla|a integer' && String(params[3]).includes('f'))
+        return { columns: ['oid'], rows: [['42']], command: 'SELECT 1' };
+      if (sql.includes('pg_get_functiondef') && params[0] === '42')
+        return {
+          columns: ['sema', 'ad', 'kimlikArgumanlari', 'tanim', 'aciklama'],
+          rows: [['public', 'topla', 'a integer', 'CREATE OR REPLACE FUNCTION public.topla(a integer)\n', 'Toplar']],
+          command: 'SELECT 1',
+        };
+      return undefined;
+    };
     const id = await addFakeConnection(t, fake.port);
     const istek: DdlIstegi = { tur: 'fonksiyon', sema: 'public', ad: 'topla', argumanlar: 'a integer' };
     const res = await t.api('GET', ddlUrl(id, ddlQuery(istek)));
     expect(res.status).toBe(200);
     expect(res.body.ddl).toBe("CREATE OR REPLACE FUNCTION public.topla(a integer);\n\nCOMMENT ON FUNCTION public.topla(a integer) IS 'Toplar';\n");
+    const lookup = fake.queries.findIndex((q) => q.includes('p.prokind = ANY'));
+    const searchPath = fake.queries.findIndex((q) => q.includes('search_path'));
+    const read = fake.queries.findIndex((q) => q.includes('pg_get_functiondef'));
+    expect(lookup).toBeLessThan(searchPath);
+    expect(searchPath).toBeLessThan(read);
     const other = await t.api('GET', ddlUrl(id, ddlQuery({ ...istek, argumanlar: 'a numeric' })));
     expect(other.status).toBe(404);
     expect((await t.api('GET', ddlUrl(id, ddlQuery({ ...istek, tur: 'aggregate' })))).status).toBe(404);
@@ -113,6 +121,7 @@ describePg('DDL ucu: gerçek Postgres', () => {
   };
   const SCHEMA = 'tezgah_ddl';
   const OTHER = 'tezgah_ddl_diger';
+  const DOMAIN = 'public.tezgah_ddl_pozitif';
   let admin: pg.Client;
 
   /** Fixture: başka şemadaki tabloya başvuran view, açıklamalı ve tırnak gerektiren adlı matview. */
@@ -140,6 +149,8 @@ describePg('DDL ucu: gerçek Postgres', () => {
     await admin.query(`CREATE AGGREGATE ${SCHEMA}.ort(integer) (SFUNC = int4pl, STYPE = integer, INITCOND = '0')`);
     await admin.query(`COMMENT ON AGGREGATE ${SCHEMA}.ort(numeric) IS 'Ortalama'`);
     await admin.query(`CREATE AGGREGATE ${SCHEMA}.enbuyuk(integer) (SFUNC = int4larger, STYPE = integer, COMBINEFUNC = int4larger, SORTOP = >)`);
+    // search_path'teki şemada kullanıcı tipi argümanlı fonksiyon: katalog tipi niteliksiz gösterir.
+    await admin.query(`CREATE FUNCTION ${SCHEMA}.kare(x ${DOMAIN}) RETURNS integer LANGUAGE sql AS 'SELECT x * x'`);
   }
 
   beforeAll(async () => {
@@ -148,11 +159,14 @@ describePg('DDL ucu: gerçek Postgres', () => {
     await admin.query(`DROP SCHEMA IF EXISTS ${OTHER} CASCADE`);
     await admin.query(`CREATE SCHEMA ${OTHER}`);
     await admin.query(`CREATE TABLE ${OTHER}.musteri (id int PRIMARY KEY, ad text)`);
+    await admin.query(`DROP DOMAIN IF EXISTS ${DOMAIN} CASCADE`);
+    await admin.query(`CREATE DOMAIN ${DOMAIN} AS integer CHECK (VALUE > 0)`);
     await createFixture();
   });
   afterAll(async () => {
     await admin.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
     await admin.query(`DROP SCHEMA IF EXISTS ${OTHER} CASCADE`);
+    await admin.query(`DROP DOMAIN IF EXISTS ${DOMAIN} CASCADE`);
     await admin.end();
   });
 
@@ -171,6 +185,8 @@ describePg('DDL ucu: gerçek Postgres', () => {
     { tur: 'aggregate', sema: SCHEMA, ad: 'ort', argumanlar: 'numeric' },
     { tur: 'aggregate', sema: SCHEMA, ad: 'ort', argumanlar: 'integer' },
     { tur: 'aggregate', sema: SCHEMA, ad: 'enbuyuk', argumanlar: 'integer' },
+    // Katalogun gösterdiği metin (oturumun search_path'iyle): tip niteliksiz.
+    { tur: 'fonksiyon', sema: SCHEMA, ad: 'kare', argumanlar: 'x tezgah_ddl_pozitif' },
   ];
 
   async function readAll(id: string): Promise<string[]> {
@@ -208,6 +224,8 @@ describePg('DDL ucu: gerçek Postgres', () => {
     );
     expect(first[11]).toBe(`CREATE AGGREGATE ${SCHEMA}.ort(integer) (\n    SFUNC = int4pl,\n    STYPE = integer,\n    INITCOND = '0'\n);\n`);
     expect(first[12]).toBe(`CREATE AGGREGATE ${SCHEMA}.enbuyuk(integer) (\n    SFUNC = int4larger,\n    STYPE = integer,\n    COMBINEFUNC = int4larger,\n    SORTOP = OPERATOR(pg_catalog.>)\n);\n`);
+    // Tip DDL'de nitelikli: metin search_path'e bakmadan çalışır.
+    expect(first[13]).toContain(`FUNCTION ${SCHEMA}.kare(x ${DOMAIN})`);
 
     await admin.query(`DROP SCHEMA ${SCHEMA} CASCADE`);
     await admin.query(`CREATE SCHEMA ${SCHEMA}`);
@@ -217,6 +235,18 @@ describePg('DDL ucu: gerçek Postgres', () => {
     await admin.query('RESET search_path');
 
     expect(await readAll(id)).toEqual(first);
+  });
+
+  it('katalogun verdiği kimlik argümanlarıyla istenen fonksiyonun DDL’i gelir (search_path’teki kullanıcı tipi)', async () => {
+    const res = await t.api('POST', '/api/baglantilar', { name: 'Gerçek', sslmode: 'prefer', ...conn });
+    const id = res.body.connection.id;
+    await t.api('PUT', `/api/baglantilar/${id}/veritabani-secimi`, [{ database: conn.database, schemas: [SCHEMA] }]);
+    const katalog = await t.api('GET', `/api/baglantilar/${id}/veritabanlari/${encodeURIComponent(conn.database)}/katalog`);
+    const kare = (katalog.body.fonksiyonlar as { sema: string; ad: string; kimlikArgumanlari: string }[]).find((f) => f.sema === SCHEMA && f.ad === 'kare');
+    expect(kare?.kimlikArgumanlari).toBe('x tezgah_ddl_pozitif');
+    const ddl = await t.api('GET', ddlUrl(id, ddlQuery({ tur: 'fonksiyon', sema: SCHEMA, ad: 'kare', argumanlar: kare!.kimlikArgumanlari }), encodeURIComponent(conn.database)));
+    expect(ddl.status).toBe(200);
+    expect(ddl.body.ddl).toContain(`FUNCTION ${SCHEMA}.kare(x ${DOMAIN})`);
   });
 
   it('nesne yoksa 404 nesne-yok (adla aranır, sözdizimi hatası değil)', async () => {
