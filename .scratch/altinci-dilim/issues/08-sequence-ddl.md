@@ -6,7 +6,7 @@ Spec: [DDL görünümü (hikâyeler)](../spec.md#ddl-görünümü), [DDL üretim
 
 **Blocked by:** 03, 05
 
-**Status:** ready-for-agent
+**Status:** done (b670684)
 
 - [x] server: `sequence` türü; satırlar `pg_sequences` ve sahiplik için `pg_depend`'den.
 - [x] core: sequence DDL'i (tüm seçenekler, sahiplik satırı, identity yorumu, açıklama).
