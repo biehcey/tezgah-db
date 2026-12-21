@@ -7,6 +7,7 @@ import type { SettingsStore } from './ayar-deposu';
 import { RAW_TYPES, TargetError, targetQueryError, type PoolManager } from './havuzlar';
 import { foreignKeysSql } from './katalog-fk';
 import { indexesSql, triggersSql } from './katalog-index-trigger';
+import { sequencesSql } from './katalog-sequence';
 import { json, methodNotAllowed, notFound } from './http';
 import { inList } from './sql-listesi';
 
@@ -65,21 +66,6 @@ const functionsSql = (schemas: readonly string[]) => `SELECT n.nspname AS sema, 
         AND obj_description(p.oid, 'pg_proc') LIKE 'implementation of %')))
   ORDER BY n.nspname, p.proname, p.oid`;
 
-/**
- * Sequence'ler ve bağlı oldukları kolon: `pg_depend`'de sequence'ten tablo kolonuna `a` (serial /
- * `OWNED BY`) ya da `i` (identity) bağımlılığı. Sahip tablo sequence'le aynı şemadadır.
- */
-const sequencesSql = (schemas: readonly string[]) => `SELECT n.nspname AS sema, c.relname AS ad,
-    t.relname AS sahip_tablo, a.attname AS sahip_kolon, (d.deptype = 'i')::text AS identity
-  FROM pg_catalog.pg_class c
-  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-  LEFT JOIN pg_catalog.pg_depend d ON d.classid = 'pg_catalog.pg_class'::regclass AND d.objid = c.oid AND d.objsubid = 0
-    AND d.refclassid = 'pg_catalog.pg_class'::regclass AND d.refobjsubid > 0 AND d.deptype IN ('a', 'i')
-  LEFT JOIN pg_catalog.pg_class t ON t.oid = d.refobjid
-  LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
-  WHERE c.relkind = 'S' AND n.nspname ${inList(schemas)}
-  ORDER BY n.nspname, c.relname`;
-
 async function query(client: pg.ClientBase, text: string): Promise<Record<string, string | null>[]> {
   // `query_timeout` sorgu başına desteklenir ama @types/pg'de tanımlı değil.
   const config = { text, types: RAW_TYPES, query_timeout: TIMEOUT_MS } as pg.QueryConfig;
@@ -118,13 +104,15 @@ export function createCatalogCache({ pools }: CatalogCacheDeps) {
         const all = schemaRows.map((r) => r.ad!);
         const semalar = visibleSchemas(entry, all);
         const defaultSchema = schemaRows.find((r) => pgBool(r.varsayilan))?.ad ?? null;
-        const iliskiler = semalar.length > 0 ? await query(client, relationsSql(semalar)) : [];
+        /** Yalnızca görünür şemalardan okuyan sorgu: şema yoksa okunmaz (`IN ()` geçersizdir). */
+        const inSchemas = async (sql: (schemas: readonly string[]) => string) => (semalar.length > 0 ? query(client, sql(semalar)) : []);
+        const iliskiler = await inSchemas(relationsSql);
         const tipler = await query(client, typesSql(semalar));
         const fonksiyonlar = await query(client, functionsSql(semalar));
-        const fkler = semalar.length > 0 ? await query(client, foreignKeysSql(semalar)) : [];
-        const sequenceler = semalar.length > 0 ? await query(client, sequencesSql(semalar)) : [];
-        const indexler = semalar.length > 0 ? await query(client, indexesSql(semalar)) : [];
-        const triggerlar = semalar.length > 0 ? await query(client, triggersSql(semalar)) : [];
+        const fkler = await inSchemas(foreignKeysSql);
+        const sequenceler = await inSchemas(sequencesSql);
+        const indexler = await inSchemas(indexesSql);
+        const triggerlar = await inSchemas(triggersSql);
         await client.query('COMMIT');
         return buildCatalog({ semalar, defaultSchema, iliskiler, tipler, fonksiyonlar, fkler, sequenceler, indexler, triggerlar });
       } catch (err) {

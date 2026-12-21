@@ -279,6 +279,12 @@ describePg('Katalog önbelleği: gerçek Postgres', () => {
     await admin.query(`CREATE TRIGGER v_yaz INSTEAD OF INSERT ON ${SCHEMA}.v FOR EACH ROW EXECUTE FUNCTION ${SCHEMA}.tetik()`);
     await admin.query(`CREATE MATERIALIZED VIEW ${SCHEMA}.ozet AS SELECT 1 AS bir`);
     await admin.query(`CREATE UNIQUE INDEX ozet_bir ON ${SCHEMA}.ozet (bir)`);
+    // Bölümlü tablonun index'i, PK'si ve trigger'ı partition'a kopyalanır; kopyalar listelenmez.
+    await admin.query(`CREATE TABLE ${SCHEMA}.satis (tarih date PRIMARY KEY, tutar int) PARTITION BY RANGE (tarih)`);
+    await admin.query(`CREATE INDEX satis_tutar ON ${SCHEMA}.satis (tutar)`);
+    await admin.query(`CREATE TRIGGER satis_denetim AFTER INSERT ON ${SCHEMA}.satis FOR EACH ROW EXECUTE FUNCTION ${SCHEMA}.tetik()`);
+    await admin.query(`CREATE TABLE ${SCHEMA}.satis_2026 PARTITION OF ${SCHEMA}.satis FOR VALUES FROM ('2026-01-01') TO ('2027-01-01')`);
+    await admin.query(`CREATE INDEX satis_2026_kendi ON ${SCHEMA}.satis_2026 (tarih, tutar)`);
   });
 
   it('index’ler PK/unique işaretiyle, trigger’lar FK’nin iç trigger’ları olmadan gelir; view trigger’ı ve materialized view index’i dahil', async () => {
@@ -293,9 +299,13 @@ describePg('Katalog önbelleği: gerçek Postgres', () => {
       { sema: SCHEMA, iliski: 'not_', ad: 'not_siparis', kisit: null },
       { sema: SCHEMA, iliski: 'not_', ad: 'not_sira_key', kisit: 'unique' },
       { sema: SCHEMA, iliski: 'ozet', ad: 'ozet_bir', kisit: null },
+      { sema: SCHEMA, iliski: 'satis', ad: 'satis_pkey', kisit: 'pk' },
+      { sema: SCHEMA, iliski: 'satis', ad: 'satis_tutar', kisit: null },
+      { sema: SCHEMA, iliski: 'satis_2026', ad: 'satis_2026_kendi', kisit: null },
     ]);
     expect(body.triggerlar).toEqual([
       { sema: SCHEMA, iliski: 'not_', ad: 'not_denetim' },
+      { sema: SCHEMA, iliski: 'satis', ad: 'satis_denetim' },
       { sema: SCHEMA, iliski: 'v', ad: 'v_yaz' },
     ]);
   });

@@ -96,8 +96,8 @@ Bir nesnenin tanımını görmek istediğimde (bir view'ın sorgusu, bir fonksiy
 
 - Katalog önbelleğinin tipi üç listeyle genişler; her biri yalnızca görünür şemalar için, şema ve ad sırasıyla (index ve trigger'da şema, ilişki, ad):
   - **Sequence'ler**: şema, ad ve varsa sahip (`tablo`, `kolon`, `identity` mi). Sahiplik `pg_depend` (`deptype` `a` ya da `i`) ile bulunur.
-  - **Index'ler**: şema, ilişki (tablo, bölümlü tablo ya da materialized view), ad, kısıt türü (`pk` / `unique` / yok; `pg_constraint.conindid` üzerinden, kısıt index'in kendi tablosunda aranır: FK de `conindid` taşır; exclusion constraint'in index'i işaretsiz).
-  - **Trigger'lar**: şema, ilişki, ad; `tgisinternal` olanlar okunmaz.
+  - **Index'ler**: şema, ilişki (tablo, bölümlü tablo ya da materialized view), ad, kısıt türü (`pk` / `unique` / yok; `pg_constraint.conindid` üzerinden, kısıt index'in kendi tablosunda aranır: FK de `conindid` taşır; exclusion constraint'in index'i işaretsiz). Ebeveynin index'inden partition'a kopyalananlar (`pg_inherits`) okunmaz; tablo DDL'iyle aynı kural, aynı SQL parçası.
+  - **Trigger'lar**: şema, ilişki, ad; `tgisinternal` olanlar ve ebeveynin trigger'ından partition'a kopyalananlar (`pg_depend` `P`) okunmaz.
 - Fonksiyon kaydı, DDL isteği ve "Adı kopyala" için kimlik argümanlarını da taşır (`kimlikArgumanlari`: `pg_get_function_identity_arguments`; `DEFAULT`'lar düşer, `OUT` argümanlar `OUT c integer` olarak kalır ve Postgres onları imzada yok sayar); etiket bugünkü `argumanlar` alanıyla kurulur.
 - Bugün katalogu kuran fonksiyon bu üç listeyi de satırlardan kurar; tanınmayan ya da eksik alanlı satır atlanır (bugünkü desen).
 - Katalog okuması ve tazeliği değişmez: kullanıcının şemayı açmasıyla dolar, DDL'li script bitince ya da elle yenilenir. DDL metni katalogda tutulmaz.

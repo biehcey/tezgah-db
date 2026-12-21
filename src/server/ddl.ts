@@ -27,6 +27,8 @@ import {
 import type { SettingsStore } from './ayar-deposu';
 import { catalogQuery, TargetError, targetQueryError, type PoolManager } from './havuzlar';
 import { json, methodNotAllowed, notFound } from './http';
+import { INDEX_CONSTRAINT_MATCH, NOT_PARTITION_INDEX_CLONE, NOT_PARTITION_TRIGGER_CLONE } from './katalog-index-trigger';
+import { SEQUENCE_OWNER_JOIN } from './katalog-sequence';
 
 /**
  * Bir türün okuyucusu: katalogdan (adla, bind parametreleriyle) okur ve core'daki üreticiyle metni
@@ -54,10 +56,8 @@ const VIEW_SQL = `SELECT n.nspname AS sema, c.relname AS ad, pg_catalog.pg_get_v
   WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind = $3`;
 
 /**
- * Bir ilişkinin index'leri (`$3` verilirse yalnızca o ad). Arkasında PK, unique ya da exclusion
- * constraint'i olan index'te constraint, index'in kendi tablosunda aranır (FK de `conindid` taşır).
- * İlişkinin listesinde ebeveynin index'inden türeyen partition index'leri (`pg_inherits`) okunmaz:
- * partition oluşturulurken kendiliğinden kurulurlar.
+ * Bir ilişkinin index'leri (`$3` verilirse yalnızca o ad); arkasındaki constraint katalogla aynı
+ * eşleşmeyle. İlişkinin listesinde partition kopyaları, katalogdaki gibi, okunmaz.
  */
 const indexSql = (adla: boolean) => `SELECT n.nspname AS sema, c.relname AS tablo, ic.relname AS ad,
     pg_catalog.pg_get_indexdef(i.indexrelid) AS tanim, pg_catalog.obj_description(i.indexrelid, 'pg_class') AS aciklama,
@@ -67,28 +67,20 @@ const indexSql = (adla: boolean) => `SELECT n.nspname AS sema, c.relname AS tabl
   JOIN pg_catalog.pg_class ic ON ic.oid = i.indexrelid
   JOIN pg_catalog.pg_class c ON c.oid = i.indrelid
   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-  LEFT JOIN pg_catalog.pg_constraint con ON con.conindid = i.indexrelid AND con.conrelid = i.indrelid AND con.contype IN ('p', 'u', 'x')
-  WHERE n.nspname = $1 AND c.relname = $2${
-    adla ? ' AND ic.relname = $3' : ' AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_inherits ih WHERE ih.inhrelid = i.indexrelid)'
-  }
+  LEFT JOIN pg_catalog.pg_constraint con ON ${INDEX_CONSTRAINT_MATCH}
+  WHERE n.nspname = $1 AND c.relname = $2 AND ${adla ? 'ic.relname = $3' : NOT_PARTITION_INDEX_CLONE}
   ORDER BY ic.relname`;
 
 /**
  * Bir ilişkinin trigger'ları (`$3` verilirse yalnızca o ad); iç trigger'lar (`tgisinternal`) okunmaz.
- * İlişkinin listesinde ebeveynin trigger'ından kopyalananlar (`pg_depend` `P`, Postgres 13+; daha eskide
- * iç trigger'dırlar) okunmaz: partition oluşturulurken kendiliğinden kurulurlar.
+ * İlişkinin listesinde partition kopyaları, katalogdaki gibi, okunmaz.
  */
 const triggerSql = (adla: boolean) => `SELECT n.nspname AS sema, c.relname AS tablo, t.tgname AS ad,
     pg_catalog.pg_get_triggerdef(t.oid, true) AS tanim, pg_catalog.obj_description(t.oid, 'pg_trigger') AS aciklama
   FROM pg_catalog.pg_trigger t
   JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-  WHERE NOT t.tgisinternal AND n.nspname = $1 AND c.relname = $2${
-    adla
-      ? ' AND t.tgname = $3'
-      : ` AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_trigger'::regclass
-    AND d.objid = t.oid AND d.refclassid = 'pg_catalog.pg_trigger'::regclass AND d.deptype = 'P')`
-  }
+  WHERE NOT t.tgisinternal AND n.nspname = $1 AND c.relname = $2 AND ${adla ? 't.tgname = $3' : NOT_PARTITION_TRIGGER_CLONE}
   ORDER BY t.tgname`;
 
 const ILISKI_INDEXLERI = indexSql(false);
@@ -240,10 +232,7 @@ const SEQUENCE_SQL = `SELECT s.schemaname AS sema, s.sequencename AS ad, pg_cata
   FROM pg_catalog.pg_sequences s
   JOIN pg_catalog.pg_namespace n ON n.nspname = s.schemaname
   JOIN pg_catalog.pg_class c ON c.relnamespace = n.oid AND c.relname = s.sequencename AND c.relkind = 'S'
-  LEFT JOIN pg_catalog.pg_depend d ON d.classid = 'pg_catalog.pg_class'::regclass AND d.objid = c.oid AND d.objsubid = 0
-    AND d.refclassid = 'pg_catalog.pg_class'::regclass AND d.refobjsubid > 0 AND d.deptype IN ('a', 'i')
-  LEFT JOIN pg_catalog.pg_class t ON t.oid = d.refobjid
-  LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
+  ${SEQUENCE_OWNER_JOIN}
   WHERE s.schemaname = $1 AND s.sequencename = $2`;
 
 const sequenceReader: Reader = async (client, { sema, ad }) => {
