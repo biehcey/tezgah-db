@@ -150,3 +150,48 @@ export function aggregateDdl(row: AggregateSatiri): string {
     .join(',\n');
   return birlestir([ifade(`CREATE AGGREGATE ${imza} (\n${govde}\n)`), aciklamaIfadesi('AGGREGATE', imza, row.aciklama)]);
 }
+
+/**
+ * Sequence: `pg_sequences` satırı (sayılar `bigint` olduğu için metin) ve `pg_depend`'deki sahip
+ * kolon (`a`: serial / `OWNED BY`, `i`: identity; sahip tablo sequence'le aynı şemada).
+ */
+export interface SequenceSatiri {
+  sema: string;
+  ad: string;
+  /** `format_type` metni: `smallint`, `integer`, `bigint`. */
+  tip: string;
+  artis: string;
+  enKucuk: string;
+  enBuyuk: string;
+  baslangic: string;
+  onbellek: string;
+  dongu: boolean;
+  sahipTablo: string | null;
+  sahipKolon: string | null;
+  identity: boolean;
+  aciklama: string | null;
+}
+
+/**
+ * Bütün seçenekler açıkça yazılır; mevcut değer yazılmaz. Identity sequence'i kolonun parçasıdır:
+ * başta bunu söyleyen yorum vardır, `OWNED BY` satırı yoktur (metin tek başına çalıştırılmak için değil).
+ */
+export function sequenceDdl(s: SequenceSatiri): string {
+  const nitelikli = nitelikliAd(s.sema, s.ad);
+  const sahip = s.sahipTablo !== null && s.sahipKolon !== null ? { tablo: s.sahipTablo, kolon: s.sahipKolon } : null;
+  const yorum =
+    sahip && s.identity ? `-- ${identSql(sahip.tablo)}.${identSql(sahip.kolon)} identity kolonunun sequence'idir; tanımı kolonun parçasıdır.\n` : '';
+  const create = ifade(
+    [
+      `${yorum}CREATE SEQUENCE ${nitelikli} AS ${s.tip}`,
+      `  INCREMENT BY ${s.artis}`,
+      `  MINVALUE ${s.enKucuk}`,
+      `  MAXVALUE ${s.enBuyuk}`,
+      `  START WITH ${s.baslangic}`,
+      `  CACHE ${s.onbellek}`,
+      s.dongu ? '  CYCLE' : '  NO CYCLE',
+    ].join('\n'),
+  );
+  const ownedBy = sahip && !s.identity ? `ALTER SEQUENCE ${nitelikli} OWNED BY ${nitelikliAd(s.sema, sahip.tablo)}.${identSql(sahip.kolon)};` : null;
+  return birlestir([create, ownedBy, aciklamaIfadesi('SEQUENCE', nitelikli, s.aciklama)]);
+}

@@ -44,10 +44,9 @@ interface Props {
   onOpenTable: (connection: Connection, database: string, schema: string, table: string) => void;
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
   onSequenceMenu: (connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) => void;
+  onShowDdl: (connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) => void;
   /** Fonksiyon ya da prosedür satırına sağ tık. */
   onFunctionMenu: (connection: Connection, database: string, fonksiyon: CatalogFunction, at: MenuPosition) => void;
-  /** DDL görünümü; kapanınca odak `opener`'a (tıklanan satır) döner. */
-  onShowDdl: (connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) => void;
   /** Index ya da trigger satırına sağ tık (Adı kopyala). */
   onChildMenu: (connection: Connection, database: string, child: SchemaChildRef, at: MenuPosition) => void;
 }
@@ -100,10 +99,10 @@ const arrowToggle = (toggle: (next: boolean) => void) => (e: KeyboardEvent) => {
 /**
  * Açık şemanın altı: katalogdaki Şema nesneleri türlerine göre sayılı klasörlerde (boş klasör yok).
  * Klasörler kapalı başlar; ←/→ kapatıp açar. Tablo, view ve materialized view'a tıklamak Tablo
- * sekmesini açar. Tablo ve materialized view (view yalnızca trigger'ı varsa) başındaki okla ya da
- * satırda ←/→ ile genişler; altında Index'ler ve Trigger'lar klasörleri. Fonksiyon ve prosedür
- * (aşırı yükleme başına `ad(argümanlar)`) ile sequence yalnızca sağ tık menüsü sunar. Sequence'in
- * yanında bağlı olduğu `tablo.kolon` soluk yazar.
+ * sekmesini açar; sequence'e tıklamak DDL görünümünü açar. Tablo ve materialized view (view
+ * yalnızca trigger'ı varsa) başındaki okla ya da satırda ←/→ ile genişler; altında Index'ler ve
+ * Trigger'lar klasörleri. Fonksiyon ve prosedür (aşırı yükleme başına `ad(argümanlar)`) yalnızca
+ * sağ tık menüsü sunar. Sequence'in yanında bağlı olduğu `tablo.kolon` soluk yazar.
  */
 export function SemaNesneleri(props: Props) {
   const { connection, database, schema, entry, shown, unfiltered, isOpen, toggle } = props;
@@ -180,10 +179,11 @@ export function SemaNesneleri(props: Props) {
           type="button"
           className="tablo-adi"
           title={`${schema}.${label}`}
-          // İlişki Tablo sekmesinde, fonksiyon ve prosedür DDL görünümünde açılır.
+          // İlişki Tablo sekmesinde, fonksiyon, prosedür ve sequence DDL görünümünde açılır.
           onClick={(e) => {
             if ('iliski' in n) props.onOpenTable(connection, database, schema, n.ad);
             else if ('fonksiyon' in n) props.onShowDdl(connection, database, functionDdlRequest(n.fonksiyon), e.currentTarget);
+            else if ('sequence' in n) props.onShowDdl(connection, database, { tur: 'sequence', sema: schema, ad: n.ad }, e.currentTarget);
           }}
           onKeyDown={cocuklar ? arrowToggle((next) => toggle(key, next)) : undefined}
           onContextMenu={(e) => {

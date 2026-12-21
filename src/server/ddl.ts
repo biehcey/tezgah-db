@@ -6,12 +6,14 @@ import {
   fonksiyonDdl,
   matviewDdl,
   parseDdlRequest,
+  sequenceDdl,
   viewDdl,
   type AggregateSatiri,
   type DdlIstegi,
   type DdlTuru,
   type DdlYaniti,
   type FonksiyonSatiri,
+  type SequenceSatiri,
   type ViewSatiri,
 } from '../core/ddl';
 import type { SettingsStore } from './ayar-deposu';
@@ -72,6 +74,28 @@ const aggregateReader: Reader = async (client, { sema, ad, argumanlar }) => {
   return row ? aggregateDdl(row) : null;
 };
 
+/**
+ * Sequence: seçenekler `pg_sequences`'tan (sayılar `bigint`: metin gelir), sahip kolon `pg_depend`'den
+ * (`a`: serial / `OWNED BY`, `i`: identity), açıklama `obj_description`'dan.
+ */
+const SEQUENCE_SQL = `SELECT s.schemaname AS sema, s.sequencename AS ad, pg_catalog.format_type(s.data_type, NULL) AS tip,
+    s.increment_by AS artis, s.min_value AS "enKucuk", s.max_value AS "enBuyuk", s.start_value AS baslangic,
+    s.cache_size AS onbellek, s.cycle AS dongu, t.relname AS "sahipTablo", a.attname AS "sahipKolon",
+    coalesce(d.deptype = 'i', false) AS identity, pg_catalog.obj_description(c.oid, 'pg_class') AS aciklama
+  FROM pg_catalog.pg_sequences s
+  JOIN pg_catalog.pg_namespace n ON n.nspname = s.schemaname
+  JOIN pg_catalog.pg_class c ON c.relnamespace = n.oid AND c.relname = s.sequencename AND c.relkind = 'S'
+  LEFT JOIN pg_catalog.pg_depend d ON d.classid = 'pg_catalog.pg_class'::regclass AND d.objid = c.oid AND d.objsubid = 0
+    AND d.refclassid = 'pg_catalog.pg_class'::regclass AND d.refobjsubid > 0 AND d.deptype IN ('a', 'i')
+  LEFT JOIN pg_catalog.pg_class t ON t.oid = d.refobjid
+  LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
+  WHERE s.schemaname = $1 AND s.sequencename = $2`;
+
+const sequenceReader: Reader = async (client, { sema, ad }) => {
+  const [row] = await catalogQuery<SequenceSatiri>(client, SEQUENCE_SQL, [sema, ad]);
+  return row ? sequenceDdl(row) : null;
+};
+
 /** Tür → okuyucu. Yeni tür buraya bir okuyucu, `core/ddl.ts`'e bir üretici ekler. */
 const READERS: Partial<Record<DdlTuru, Reader>> = {
   gorunum: viewReader('v', viewDdl),
@@ -79,6 +103,7 @@ const READERS: Partial<Record<DdlTuru, Reader>> = {
   fonksiyon: functionReader('fonksiyon', ['f', 'w']),
   prosedur: functionReader('prosedur', ['p']),
   aggregate: aggregateReader,
+  sequence: sequenceReader,
 };
 
 const PATH = /^\/api\/baglantilar\/([^/]+)\/veritabanlari\/([^/]+)\/ddl$/;
