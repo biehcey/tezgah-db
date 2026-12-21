@@ -1,11 +1,12 @@
-import { Table2 } from 'lucide-react';
+import type { KeyboardEvent } from 'react';
+import { Folder, Layers, Table2, View, type LucideIcon } from 'lucide-react';
 import type { Connection } from '../../core/baglanti';
-import { compactRowCount } from '../../core/gezgin';
-import { searchTables } from '../../core/katalog';
+import { compactRowCount, schemaFolders, type ObjectMark, type SchemaFolderKind } from '../../core/gezgin';
 import type { CatalogEntry } from '../katalog/kataloglar';
 import type { MenuPosition } from '../ortak/Menu';
+import { AcKapaOku } from '../ortak/ikonlar';
 import { Yukleniyor } from '../ortak/Yukleniyor';
-import { schemaKey, tableKey } from './anahtarlar';
+import { schemaFolderKeys, schemaKey } from './anahtarlar';
 
 interface Props {
   connection: Connection;
@@ -16,14 +17,35 @@ interface Props {
   /** Arama: düğüm görünüyor mu, düğümün altı süzülmeden mi gösteriliyor. */
   shown: (key: string) => boolean;
   unfiltered: (key: string) => boolean;
+  /** Ağacın aç/kapa durumu (arama açtıkları dahil). */
+  isOpen: (key: string) => boolean;
+  toggle: (key: string, next?: boolean) => void;
   onOpenTable: (connection: Connection, database: string, schema: string, table: string) => void;
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition) => void;
 }
 
-/** Açık şemanın altı: katalogdan tabloları, tahmini satır sayısıyla. */
-export function SemaNesneleri({ connection, database, schema, entry, shown, unfiltered, onOpenTable, onTableMenu }: Props) {
-  const all = entry?.katalog ? searchTables(entry.katalog, [schema], '') : [];
-  const found = unfiltered(schemaKey(connection.id, database, schema)) ? all : all.filter((r) => shown(tableKey(connection.id, database, schema, r.ad)));
+/** Klasör türü başına nesne ikonu ve listenin erişilebilir adı (`public tabloları`). */
+const FOLDER_VIEW: Record<SchemaFolderKind, { icon: LucideIcon; liste: string }> = {
+  tablolar: { icon: Table2, liste: 'tabloları' },
+  gorunumler: { icon: View, liste: 'görünümleri' },
+  matviewler: { icon: Layers, liste: "materialized view'ları" },
+};
+
+const MARK_TEXT: Record<ObjectMark, { metin: string; aciklama: string }> = {
+  bolumlu: { metin: 'bölümlü', aciklama: 'Bölümlü tablo' },
+  foreign: { metin: 'foreign', aciklama: 'Foreign tablo' },
+};
+
+/**
+ * Açık şemanın altı: katalogdaki Şema nesneleri türlerine göre sayılı klasörlerde (boş klasör yok).
+ * Klasörler kapalı başlar; ←/→ kapatıp açar. Tablo, view ve materialized view'a tıklamak Tablo
+ * sekmesini açar.
+ */
+export function SemaNesneleri(props: Props) {
+  const { connection, database, schema, entry, shown, unfiltered, isOpen, toggle } = props;
+  const folders = entry?.katalog ? schemaFolders(entry.katalog, schema) : [];
+  const keys = schemaFolderKeys(connection.id, database, schema);
+  const schemaFull = unfiltered(schemaKey(connection.id, database, schema));
   return (
     <>
       {entry?.durum === 'hata' && <p className="uyari-metni kucuk agac-notu">Tablolar okunamadı: {entry.hata}</p>}
@@ -32,31 +54,71 @@ export function SemaNesneleri({ connection, database, schema, entry, shown, unfi
           <Yukleniyor>Tablolar yükleniyor…</Yukleniyor>
         </p>
       )}
-      {entry?.katalog && all.length === 0 && <p className="soluk kucuk agac-notu">Bu şemada tablo yok.</p>}
-      <ul aria-label={`${schema} tabloları`} className="agac-tablolari">
-        {found.map((r) => (
-          <li key={r.ad}>
-            <button
-              type="button"
-              className="tablo-adi"
-              title={`${schema}.${r.ad}`}
-              onClick={() => onOpenTable(connection, database, schema, r.ad)}
-              onContextMenu={(e) => {
+      {entry?.katalog && folders.length === 0 && <p className="soluk kucuk agac-notu">Bu şemada nesne yok.</p>}
+      {folders.length > 0 && (
+        <ul aria-label={`${schema} nesneleri`} className="agac-klasorleri">
+          {folders
+            .filter((f) => schemaFull || shown(keys.folder(f)))
+            .map((f) => {
+              const key = keys.folder(f);
+              const expanded = isOpen(key);
+              const full = schemaFull || unfiltered(key);
+              const { icon: Icon, liste } = FOLDER_VIEW[f.tur];
+              const onKeyDown = (e: KeyboardEvent) => {
+                if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
                 e.preventDefault();
-                onTableMenu(connection, database, schema, r.ad, { x: e.clientX, y: e.clientY });
-              }}
-            >
-              <span className="tablo-ikonu" aria-hidden="true">
-                <Table2 />
-              </span>
-              {r.ad}
-              <span className="tablo-sayisi" aria-hidden="true">
-                {compactRowCount(r.reltuples)}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+                toggle(key, e.key === 'ArrowRight');
+              };
+              return (
+                <li key={f.tur}>
+                  <button type="button" className="nesne-klasoru" aria-expanded={expanded} onClick={() => toggle(key)} onKeyDown={onKeyDown}>
+                    <span className="agac-oku" aria-hidden="true">
+                      <AcKapaOku acik={expanded} />
+                    </span>
+                    <Folder aria-hidden="true" className="klasor-ikonu" />
+                    {f.baslik} <span className="sayi">{f.sayi}</span>
+                  </button>
+                  {expanded && (
+                    <ul aria-label={`${schema} ${liste}`} className="agac-tablolari">
+                      {f.nesneler
+                        .filter((n) => full || shown(keys.object(f, n)))
+                        .map((n) => (
+                          <li key={n.ad}>
+                            <button
+                              type="button"
+                              className="tablo-adi"
+                              title={`${schema}.${n.ad}`}
+                              onClick={() => props.onOpenTable(connection, database, schema, n.ad)}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                props.onTableMenu(connection, database, schema, n.ad, { x: e.clientX, y: e.clientY });
+                              }}
+                            >
+                              <span className="tablo-ikonu" aria-hidden="true">
+                                <Icon />
+                              </span>
+                              {n.ad}
+                              {n.isaret && (
+                                <>
+                                  {' '}
+                                  <span className="nesne-isareti" title={MARK_TEXT[n.isaret].aciklama}>
+                                    {MARK_TEXT[n.isaret].metin}
+                                  </span>
+                                </>
+                              )}
+                              <span className="tablo-sayisi" aria-hidden="true">
+                                {compactRowCount(n.iliski.reltuples)}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+        </ul>
+      )}
     </>
   );
 }

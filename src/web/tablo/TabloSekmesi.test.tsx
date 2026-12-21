@@ -48,14 +48,15 @@ const panel = () => screen.getByRole('region', { name: 'Yerel veritabanları' })
 const tableTab = () => screen.getByRole('region', { name: /tablosu$/ });
 const grid = () => within(tableTab()).getByRole('grid');
 
-/** Gezginde bağlanır, `postgres`'in şemalarını açar ve `schema` düğümünü açar; tablo listesini döndürür. */
+/** Gezginde bağlanır, `postgres`'in şemalarını, `schema` düğümünü ve Tablolar klasörünü açar; tablo listesini döndürür. */
 async function openTableList(user: ReturnType<typeof userEvent.setup>, schema = 'public') {
   await user.click(within(screen.getByRole('navigation', { name: 'Bağlantılar' })).getByRole('button', { name: /Yerel/ }));
   await user.click(within(panel()).getByRole('button', { name: /Bağlan ve tüm/ }));
   await user.click(await within(panel()).findByRole('button', { name: 'postgres şemaları' }));
   const schemas = within(await within(panel()).findByRole('group', { name: 'postgres şemaları' }));
   await user.click(schemas.getByRole('button', { name: schema }));
-  return within(await within(panel()).findByRole('list', { name: `${schema} tabloları` }));
+  await user.click(within(await within(panel()).findByRole('list', { name: `${schema} nesneleri` })).getByRole('button', { name: /^Tablolar / }));
+  return within(within(panel()).getByRole('list', { name: `${schema} tabloları` }));
 }
 
 /** Grid'i yüklü `loaded` satırın sonuna kaydırır (satır 24 px). */

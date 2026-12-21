@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { Folder } from '../../core/ayarlar';
 import { connectionAddress, isProd, type Connection, type DatabaseSelection } from '../../core/baglanti';
-import { searchTree, type SearchNode, type TreeSearch } from '../../core/gezgin';
-import { searchTables } from '../../core/katalog';
+import { folderSearchNodes, schemaFolders, searchTree, type SearchNode, type TreeSearch } from '../../core/gezgin';
 import type { ImportTestState } from '../../core/ice-aktarma/toplu-baglanti-testi';
 import { Circle, Ellipsis, Eye, EyeOff, RefreshCw, Star, TriangleAlert } from 'lucide-react';
 import {
@@ -21,7 +20,7 @@ import { AcKapaOku, DonenIkon, TestIkonu } from '../ortak/ikonlar';
 import { Rozet } from '../ortak/Rozet';
 import type { ConnectionSession } from '../veritabanlari/hedef';
 import { Yukleniyor } from '../ortak/Yukleniyor';
-import { connKey, dbKey, folderKey, hiddenSchemasKey, schemaKey, schemasOf, tableKey } from './anahtarlar';
+import { connKey, dbKey, folderKey, hiddenSchemasKey, schemaFolderKeys, schemaKey, schemasOf } from './anahtarlar';
 import { SemaNesneleri } from './SemaNesneleri';
 
 /** Son içe aktarmanın izleri: bir sonraki içe aktarmaya kadar "yeni" rozeti ve toplu test sonucu. */
@@ -97,7 +96,7 @@ type SchemaState = { kind: 'yukleniyor' } | { kind: 'tamam'; schemas: string[] }
  * Arama yalnızca bilinen (yüklenmiş) düğümlerde yapılır; hiçbir şey yüklemez, hiçbir yere bağlanmaz.
  */
 /** Ağaç satırlarının ana düğmeleri (ok tuşlarıyla gezilenler), görünen sırayla. */
-const AGAC_SATIRI = '.klasor-basligi, .baglanti-satiri, .veritabani-adi, .sema-adi, .tablo-adi';
+const AGAC_SATIRI = '.klasor-basligi, .baglanti-satiri, .veritabani-adi, .sema-adi, .nesne-klasoru, .tablo-adi';
 
 export function GezginAgaci(props: Props) {
   const { connections, folders, selectedId, reveal, onRevealed, onFolderMenu, onMove, onSelect, catalogs } = props;
@@ -179,13 +178,7 @@ export function GezginAgaci(props: Props) {
               ? visibleSchemas(entry, state.schemas).map((s) => ({
                   key: schemaKey(c.id, entry.database, s),
                   metinler: [s],
-                  cocuklar: katalog
-                    ? searchTables(katalog, [s], '').map((r) => ({
-                        key: tableKey(c.id, entry.database, s, r.ad),
-                        metinler: [r.ad, `${s}.${r.ad}`],
-                        cocuklar: [],
-                      }))
-                    : [],
+                  cocuklar: katalog ? folderSearchNodes(schemaFolders(katalog, s), s, schemaFolderKeys(c.id, entry.database, s)) : [],
                 }))
               : [],
         };
@@ -579,6 +572,8 @@ function VeritabaniDugumleri({
                     entry={catalogs[catalogKey({ connectionId: connection.id, database: entry.database })]}
                     shown={shown}
                     unfiltered={unfiltered}
+                    isOpen={isOpen}
+                    toggle={toggle}
                     onOpenTable={props.onOpenTable}
                     onTableMenu={props.onTableMenu}
                   />

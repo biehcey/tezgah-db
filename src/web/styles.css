@@ -1418,10 +1418,47 @@ button.sema-ac:hover,
 }
 
 .agac-semalari,
+.agac-klasorleri,
 .agac-tablolari {
   margin: 0;
   padding: 0 0 0 var(--bosluk-16);
   list-style: none;
+}
+
+/* Şemanın altındaki nesne klasörü (Tablolar, Görünümler…): başlık ve sayı */
+.nesne-klasoru {
+  display: flex;
+  gap: var(--bosluk-4);
+  align-items: center;
+  width: 100%;
+  min-height: var(--agac-satiri);
+  padding: 0 var(--bosluk-8) 0 var(--bosluk-2);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: var(--yazi-13);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.nesne-klasoru:hover {
+  background: var(--hover);
+}
+
+.nesne-klasoru .klasor-ikonu {
+  color: var(--soluk);
+}
+
+.nesne-klasoru .sayi {
+  color: var(--soluk);
+  font-size: var(--yazi-12);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tablolar klasöründe bölümlü / foreign tablonun işareti */
+.nesne-isareti {
+  color: var(--soluk);
+  font-size: var(--yazi-12);
 }
 
 .sema-satiri > .dugum-satiri,

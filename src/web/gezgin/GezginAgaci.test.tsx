@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import type { RelationKind } from '../../core/katalog';
 import { App } from '../App';
 import { editConnection, editorScript, tabTitle } from '../test/eylemler';
 import { connection, createFakeConnections, emptyCatalog, renderWithApi, type FakeConnections } from '../test/sahte-api';
@@ -104,10 +105,20 @@ describe('Gezgin ağacı: aç/kapa', () => {
 describe('Gezgin ağacı: şemalar, tablolar ve arama', () => {
   function withCatalog() {
     const fake = withServer(createFakeConnections([connection({ databaseSelection: [{ database: 'app', schemas: null }] }), connection({ id: 'b2', name: 'Analiz' })]));
-    const rel = (sema: string, ad: string, reltuples: number) => ({ sema, ad, tur: 'r' as const, kolonlar: [], pk: [], reltuples });
+    const rel = (sema: string, ad: string, reltuples: number, tur: RelationKind = 'r') => ({ sema, ad, tur, kolonlar: [], pk: [], reltuples });
     fake.catalogs.set(
       'b1/app',
-      emptyCatalog({ semalar: ['public', 'raporlar'], iliskiler: [rel('public', 'musteri', 12_345), rel('public', 'siparis', -1), rel('raporlar', 'aylik', 40)] }),
+      emptyCatalog({
+        semalar: ['public', 'raporlar'],
+        iliskiler: [
+          rel('public', 'musteri', 12_345),
+          rel('public', 'musteri_ozet', -1, 'v'),
+          rel('public', 'olay', 0, 'p'),
+          rel('public', 'siparis', -1),
+          rel('public', 'uzak', -1, 'f'),
+          rel('raporlar', 'aylik', 40),
+        ],
+      }),
     );
     return fake;
   }
@@ -119,16 +130,71 @@ describe('Gezgin ağacı: şemalar, tablolar ve arama', () => {
     return within(await within(panel()).findByRole('group', { name: 'app şemaları' }));
   }
 
-  it('şema açılınca tabloları tahmini satır sayısıyla listelenir; tıklayınca Tablo sekmesinde açılır', async () => {
+  /** Şemayı ve Tablolar klasörünü açar; tablo listesi. */
+  async function openTables(user: ReturnType<typeof userEvent.setup>, schema = 'public') {
+    const schemas = await openSchemas(user);
+    await user.click(schemas.getByRole('button', { name: schema }));
+    await user.click(await within(panel()).findByRole('button', { name: /^Tablolar / }));
+    return within(within(panel()).getByRole('list', { name: `${schema} tabloları` }));
+  }
+
+  it('şema açılınca nesneler sayılı klasörlerde; boş klasör yok; klasörler kapalı başlar', async () => {
     const { user } = setup(withCatalog());
     const schemas = await openSchemas(user);
     await user.click(schemas.getByRole('button', { name: 'public' }));
-    const tables = within(await within(panel()).findByRole('list', { name: 'public tabloları' }));
+    const folders = within(await within(panel()).findByRole('list', { name: 'public nesneleri' }));
+    expect(folders.getAllByRole('button').map((b) => b.textContent)).toEqual(['Tablolar 4', 'Görünümler 1']);
+    expect(folders.getByRole('button', { name: 'Tablolar 4' })).toHaveAttribute('aria-expanded', 'false');
+    expect(within(panel()).queryByRole('button', { name: 'musteri' })).not.toBeInTheDocument();
+    await user.click(folders.getByRole('button', { name: 'Görünümler 1' }));
+    const views = within(within(panel()).getByRole('list', { name: 'public görünümleri' }));
+    expect(views.getAllByRole('button').map((b) => b.textContent)).toEqual(['musteri_ozet']);
+  });
+
+  it('Tablolar klasöründe tahmini satır sayısı, bölümlü ve foreign işareti; tabloya tıklayınca Tablo sekmesinde açılır', async () => {
+    const { user } = setup(withCatalog());
+    const tables = await openTables(user);
     expect(tables.getByRole('button', { name: 'musteri' })).toHaveTextContent('≈12k');
     // Hiç analiz edilmemiş tabloda sayı yok.
     expect(tables.getByRole('button', { name: 'siparis' }).textContent).toBe('siparis');
+    expect(tables.getByRole('button', { name: 'olay bölümlü' })).toBeInTheDocument();
+    expect(tables.getByRole('button', { name: 'uzak foreign' })).toBeInTheDocument();
     await user.click(tables.getByRole('button', { name: 'musteri' }));
     expect(await screen.findByRole('region', { name: 'public.musteri tablosu' })).toBeInTheDocument();
+  });
+
+  it('view’a tıklamak da Tablo sekmesinde açar', async () => {
+    const { user } = setup(withCatalog());
+    const schemas = await openSchemas(user);
+    await user.click(schemas.getByRole('button', { name: 'public' }));
+    await user.click(await within(panel()).findByRole('button', { name: 'Görünümler 1' }));
+    await user.click(within(panel()).getByRole('button', { name: 'musteri_ozet' }));
+    expect(await screen.findByRole('region', { name: 'public.musteri_ozet tablosu' })).toBeInTheDocument();
+  });
+
+  it('nesnesi olmayan şemada "Bu şemada nesne yok."', async () => {
+    const fake = withCatalog();
+    fake.catalogs.set('b1/app', emptyCatalog({ semalar: ['public', 'raporlar'] }));
+    const { user } = setup(fake);
+    const schemas = await openSchemas(user);
+    await user.click(schemas.getByRole('button', { name: 'raporlar' }));
+    expect(await within(panel()).findByText('Bu şemada nesne yok.')).toBeInTheDocument();
+  });
+
+  it('klavye: ↓ şemadan klasöre ve tablolara iner, → klasörü açar, ← kapatır', async () => {
+    const { user } = setup(withCatalog());
+    const schemas = await openSchemas(user);
+    await user.click(schemas.getByRole('button', { name: 'raporlar' }));
+    const folder = await within(panel()).findByRole('button', { name: 'Tablolar 1' });
+    await user.keyboard('{ArrowDown}');
+    expect(folder).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(folder).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{ArrowDown}');
+    expect(within(panel()).getByRole('button', { name: 'aylik' })).toHaveFocus();
+    await user.keyboard('{ArrowUp}{ArrowLeft}');
+    expect(folder).toHaveAttribute('aria-expanded', 'false');
+    expect(within(panel()).queryByRole('button', { name: 'aylik' })).not.toBeInTheDocument();
   });
 
   it('veritabanına sağ tık: "Yeni konsol" o veritabanında yeni konsol sekmesi açar, aktif sekmenin hedefi değişmez', async () => {
@@ -156,9 +222,7 @@ describe('Gezgin ağacı: şemalar, tablolar ve arama', () => {
 
   it('tabloya sağ tık: "Yeni konsolda SELECT" tablonun sorgusuyla yeni konsol açar; "Aç" Tablo sekmesinde açar', async () => {
     const { user } = setup(withCatalog());
-    const schemas = await openSchemas(user);
-    await user.click(schemas.getByRole('button', { name: 'public' }));
-    const tables = within(await within(panel()).findByRole('list', { name: 'public tabloları' }));
+    const tables = await openTables(user);
     await user.pointer({ keys: '[MouseRight]', target: tables.getByRole('button', { name: 'musteri' }) });
     await user.click(screen.getByRole('menuitem', { name: 'Yeni konsolda SELECT' }));
     await waitFor(() => expect(editorScript()).toBe('SELECT * FROM public.musteri;'));
@@ -172,14 +236,23 @@ describe('Gezgin ağacı: şemalar, tablolar ve arama', () => {
     const { user } = setup(withCatalog());
     const schemas = await openSchemas(user);
     await user.click(schemas.getByRole('button', { name: 'public' }));
-    await within(panel()).findByRole('button', { name: 'musteri' });
+    await within(panel()).findByRole('button', { name: /^Tablolar / });
     await user.click(schemas.getByRole('button', { name: 'public' }));
-    expect(within(panel()).queryByRole('button', { name: 'musteri' })).not.toBeInTheDocument();
+    expect(within(panel()).queryByRole('button', { name: /^Tablolar / })).not.toBeInTheDocument();
 
+    // Eşleşmenin şeması ve klasörü açılır; eşleşmesi olmayan klasör gizlenir.
     const box = screen.getByRole('searchbox', { name: 'Gezginde ara' });
-    await user.type(box, 'MUS');
+    await user.type(box, 'MUSTERI');
+    expect(within(panel()).getByRole('button', { name: /^Tablolar / })).toHaveAttribute('aria-expanded', 'true');
     expect(within(panel()).getByRole('button', { name: 'musteri' })).toBeInTheDocument();
+    expect(within(panel()).getByRole('button', { name: 'musteri_ozet' })).toBeInTheDocument();
     expect(within(panel()).queryByRole('button', { name: 'siparis' })).not.toBeInTheDocument();
+    await user.type(box, '_');
+    expect(within(panel()).queryByRole('button', { name: /^Tablolar / })).not.toBeInTheDocument();
+    expect(within(panel()).getByRole('button', { name: 'musteri_ozet' })).toBeInTheDocument();
+    expect(within(panel()).queryByRole('button', { name: 'siparis' })).not.toBeInTheDocument();
+    await user.clear(box);
+    await user.type(box, 'MUS');
     expect(within(panel()).queryByRole('button', { name: 'raporlar' })).not.toBeInTheDocument();
     expect(within(nav()).queryByText('Analiz')).not.toBeInTheDocument();
 

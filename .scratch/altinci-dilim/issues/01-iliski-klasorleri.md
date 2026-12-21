@@ -10,11 +10,13 @@ Spec: [Solution](../spec.md#solution), [Klasörler (hikâyeler)](../spec.md#klas
 
 **Status:** ready-for-agent
 
-- [ ] Ön düzenleme: şema alt ağacı ayrı bileşen; davranış ve mevcut testler değişmez (ayrı commit).
-- [ ] core gezgin modülü: katalog + şema adından sıralı klasör ağacı kuran saf fonksiyon (tür, başlık, sayı, nesneler; boş klasörsüz; klasör sırası spec'teki gibi). Sonraki türler (fonksiyon, sequence, index, trigger) eklenebilecek biçimde.
-- [ ] core: arama düğümleri bu ağaçtan üretilir (ad ve `şema.ad`); mevcut ağaç arama fonksiyonu değişmez.
-- [ ] web: klasör düğümleri mevcut aç/kapa durumu ve anahtar şemasıyla; başlıkta sayı; tür başına ikon; bölümlü/foreign işareti; klavyeyle ↑/↓ ve ←/→ klasörlerde çalışır.
-- [ ] web: "Bu şemada tablo yok." metni "Bu şemada nesne yok." olur.
-- [ ] Testler: core (tür dağılımı, sıra, sayı, boş klasörün gizlenmesi, bölümlü/foreign işareti, arama düğümleri); arayüz, sahte API ile (klasörler sayılarıyla görünür, boşlar gizli, tabloya tıklayınca Tablo sekmesi açılır, arama klasörü açar).
+- [x] Ön düzenleme: şema alt ağacı ayrı bileşen; davranış ve mevcut testler değişmez (ayrı commit).
+- [x] core gezgin modülü: katalog + şema adından sıralı klasör ağacı kuran saf fonksiyon (tür, başlık, sayı, nesneler; boş klasörsüz; klasör sırası spec'teki gibi). Sonraki türler (fonksiyon, sequence, index, trigger) eklenebilecek biçimde.
+- [x] core: arama düğümleri bu ağaçtan üretilir (ad ve `şema.ad`); mevcut ağaç arama fonksiyonu değişmez.
+- [x] web: klasör düğümleri mevcut aç/kapa durumu ve anahtar şemasıyla; başlıkta sayı; tür başına ikon; bölümlü/foreign işareti; klavyeyle ↑/↓ ve ←/→ klasörlerde çalışır.
+- [x] web: "Bu şemada tablo yok." metni "Bu şemada nesne yok." olur.
+- [x] Testler: core (tür dağılımı, sıra, sayı, boş klasörün gizlenmesi, bölümlü/foreign işareti, arama düğümleri); arayüz, sahte API ile (klasörler sayılarıyla görünür, boşlar gizli, tabloya tıklayınca Tablo sekmesi açılır, arama klasörü açar).
 
 ## Comments
+
+- Ön düzenleme e04e3a9'da (`SemaNesneleri` bileşeni, düğüm anahtarları `gezgin/anahtarlar.ts`'te). Core: `schemaFolders` (klasörler), `folderSearchNodes` (arama düğümleri; anahtarları arayüz `FolderKeys` ile verir). Klasörler kapalı başlar (spec'in Arayüz bölümüne yazıldı); klasör başlığı aramada eşleşmez, yalnızca altındaki eşleşmeyle açılır. Bölümlü/foreign işareti satırda soluk `bölümlü` / `foreign` metni.

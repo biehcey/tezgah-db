@@ -131,7 +131,7 @@ Bir nesnenin tanımını görmek istediğimde (bir view'ın sorgusu, bir fonksiy
 
 ### Arayüz
 
-- Gezgin ağacı şema düğümünün altını gezgin modelindeki klasör ağacıyla çizer. Klasör ve tablo düğümleri mevcut aç/kapa durumunu ve anahtar şemasını kullanır (anahtarlar klasör türünü ve nesneyi içerir); 24 px satır, ikon ve sayı yerleşimi mevcut token'larla. Her türün ayrı ikonu vardır (mevcut ikon setinden).
+- Gezgin ağacı şema düğümünün altını gezgin modelindeki klasör ağacıyla çizer. Klasör ve tablo düğümleri mevcut aç/kapa durumunu ve anahtar şemasını kullanır (anahtarlar klasör türünü ve nesneyi içerir); klasörler, ağacın diğer düğümleri gibi kapalı başlar; klasör başlığı aramada eşleşmez, altında eşleşme olunca açılır. 24 px satır, ikon ve sayı yerleşimi mevcut token'larla. Her türün ayrı ikonu vardır (mevcut ikon setinden); bölümlü ve foreign tablonun adının yanında soluk `bölümlü` / `foreign` yazar.
 - Tıklama: tablo/view/matview → mevcut "Tablo sekmesinde aç"; diğerleri → DDL görünümü. Sağ tık: mevcut menü bileşeniyle tür başına menü; "Adı kopyala" nitelikli adı (`identSql`), fonksiyonda `şema.ad(kimlik argümanları)` kopyalar.
 - DDL görünümü mevcut diyalog bileşeniyle (`showModal`, odak tuzağı, Esc) açılan bir pencere; içinde salt okunur CodeMirror (mevcut SQL renklendirmesi ve tema; `EditorState.readOnly`). Durumları: yükleniyor, metin, hata, nesne yok. "Katalogu yenile" mevcut katalog yenileme çağrısını kullanır ve pencereyi kapatmaz; yenileme bitince nesne yine yoksa uyarı kalır.
 - "Yeni konsolda aç" mevcut yeni konsol akışını DDL metniyle ve nesnenin hedefiyle çağırır; "Kopyala" mevcut panoya kopyalama ve durum çubuğu geri bildirimini kullanır.
