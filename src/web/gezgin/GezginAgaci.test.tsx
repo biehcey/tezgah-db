@@ -436,7 +436,7 @@ describe('Gezgin ağacı: şemalar, tablolar ve arama', () => {
     await user.click(schemas.getByRole('button', { name: 'raporlar' }));
     await user.click(await within(panel()).findByRole('button', { name: "Sequence'ler 2" }));
     await user.pointer({ keys: '[MouseRight]', target: within(panel()).getByRole('button', { name: 'Rapor No' }) });
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Adı kopyala']);
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(["DDL'i göster", 'Adı kopyala']);
     await user.click(screen.getByRole('menuitem', { name: 'Adı kopyala' }));
     expect(await navigator.clipboard.readText()).toBe('raporlar."Rapor No"');
   });

@@ -4,6 +4,7 @@ import { connectionAddress, isProd, type Connection, type DatabaseSelection } fr
 import { folderSearchNodes, schemaFolders, searchTree, type SearchNode, type TreeSearch } from '../../core/gezgin';
 import type { ImportTestState } from '../../core/ice-aktarma/toplu-baglanti-testi';
 import type { CatalogFunction, RelationKind } from '../../core/katalog';
+import type { DdlIstegi } from '../../core/ddl';
 import { Circle, Ellipsis, Eye, EyeOff, RefreshCw, Star, TriangleAlert } from 'lucide-react';
 import {
   databasePanel,
@@ -52,6 +53,8 @@ interface Props {
   /** `kind`: ilişkinin türü (menüde türe göre öğeler, ör. view'da "DDL'i göster"). */
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
   onSequenceMenu: (connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) => void;
+  /** Satıra tıklamak DDL görünümünü açar (sequence…); pencere kapanınca odak `opener`'a döner. */
+  onShowDdl: (connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) => void;
   onFunctionMenu: (fonksiyon: CatalogFunction, at: MenuPosition) => void;
   /** Tablonun altındaki index ya da trigger satırına sağ tık. */
   onChildMenu: (connection: Connection, database: string, child: SchemaChildRef, at: MenuPosition) => void;
@@ -591,6 +594,7 @@ function VeritabaniDugumleri({
                     onOpenTable={props.onOpenTable}
                     onTableMenu={props.onTableMenu}
                     onSequenceMenu={props.onSequenceMenu}
+                    onShowDdl={props.onShowDdl}
                     onFunctionMenu={props.onFunctionMenu}
                     onChildMenu={props.onChildMenu}
                   />
