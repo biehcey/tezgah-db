@@ -6,7 +6,7 @@ Spec: [Klasörler (hikâyeler)](../spec.md#klasörler), [Arama ve tazelik](../sp
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (86cd388)
 
 - [x] server: görünür şemalarla sınırlı sequence sorgusu (şema, ad, sahip tablo ve kolon, identity mi; `pg_depend` `deptype` `a`/`i`), mevcut katalog yükleme ve sürüm mekanizmasından geçer.
 - [x] core: katalog sequence listesini satırlardan kurar; eksik alanlı satır atlanır; şema, ad sırası.
