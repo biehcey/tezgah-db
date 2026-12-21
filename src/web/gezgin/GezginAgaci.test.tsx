@@ -118,6 +118,12 @@ describe('Gezgin ağacı: şemalar, tablolar ve arama', () => {
           rel('public', 'uzak', -1, 'f'),
           rel('raporlar', 'aylik', 40),
         ],
+        indexler: [
+          { sema: 'public', iliski: 'musteri', ad: 'ad_sirasi', kisit: null },
+          { sema: 'public', iliski: 'musteri', ad: 'pk_musteri', kisit: 'pk' },
+          { sema: 'public', iliski: 'siparis', ad: 'siparis_no_key', kisit: 'unique' },
+        ],
+        triggerlar: [{ sema: 'public', iliski: 'musteri', ad: 'Denetim' }],
       }),
     );
     return fake;
@@ -195,6 +201,87 @@ describe('Gezgin ağacı: şemalar, tablolar ve arama', () => {
     await user.keyboard('{ArrowUp}{ArrowLeft}');
     expect(folder).toHaveAttribute('aria-expanded', 'false');
     expect(within(panel()).queryByRole('button', { name: 'aylik' })).not.toBeInTheDocument();
+  });
+
+  it('tablonun oku Index’ler ve Trigger’lar klasörlerini açar (PK/unique işaretli); satıra tıklamak Tablo sekmesini açar; trigger’sız view’da ok yok', async () => {
+    const { user } = setup(withCatalog());
+    const tables = await openTables(user);
+    const arrow = tables.getByRole('button', { name: 'musteri içeriği' });
+    expect(arrow).toHaveAttribute('aria-expanded', 'false');
+    expect(tables.queryByRole('button', { name: /^Index'ler/ })).not.toBeInTheDocument();
+    await user.click(arrow);
+    expect(arrow).toHaveAttribute('aria-expanded', 'true');
+    const children = within(tables.getByRole('list', { name: 'musteri içeriği' }));
+    expect(children.getAllByRole('button', { name: /^(Index|Trigger)/ }).map((b) => b.textContent)).toEqual(["Index'ler 2", "Trigger'lar 1"]);
+    // Ok açınca Tablo sekmesi açılmaz.
+    expect(screen.queryByRole('region', { name: 'public.musteri tablosu' })).not.toBeInTheDocument();
+    await user.click(children.getByRole('button', { name: "Index'ler 2" }));
+    expect(within(children.getByRole('list', { name: "musteri index'leri" })).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'ad_sirasi',
+      'pk_musteri PK',
+    ]);
+    await user.click(children.getByRole('button', { name: "Trigger'lar 1" }));
+    expect(within(children.getByRole('list', { name: "musteri trigger'ları" })).getByRole('button').textContent).toBe('Denetim');
+
+    // Index'i ya da trigger'ı olmayan tablo genişletilebilir; açılınca klasör yok.
+    await user.click(tables.getByRole('button', { name: 'uzak içeriği' }));
+    expect(within(tables.getByRole('list', { name: 'uzak içeriği' })).queryAllByRole('button')).toEqual([]);
+
+    await user.click(tables.getByRole('button', { name: 'musteri' }));
+    expect(await screen.findByRole('region', { name: 'public.musteri tablosu' })).toBeInTheDocument();
+
+    await user.click(within(panel()).getByRole('button', { name: 'Görünümler 1' }));
+    expect(within(panel()).queryByRole('button', { name: 'musteri_ozet içeriği' })).not.toBeInTheDocument();
+  });
+
+  it('klavye: tablo satırında → açar, ↓ çocuk klasöre ve index’e iner, ← kapatır', async () => {
+    const { user } = setup(withCatalog());
+    const tables = await openTables(user);
+    const row = tables.getByRole('button', { name: 'siparis' });
+    row.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(tables.getByRole('button', { name: 'siparis içeriği' })).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{ArrowDown}');
+    const folder = tables.getByRole('button', { name: "Index'ler 1" });
+    expect(folder).toHaveFocus();
+    await user.keyboard('{ArrowRight}{ArrowDown}');
+    expect(tables.getByRole('button', { name: 'siparis_no_key unique' })).toHaveFocus();
+    await user.keyboard('{ArrowUp}{ArrowUp}{ArrowLeft}');
+    expect(row).toHaveFocus();
+    expect(tables.getByRole('button', { name: 'siparis içeriği' })).toHaveAttribute('aria-expanded', 'false');
+    expect(tables.queryByRole('button', { name: /^Index'ler/ })).not.toBeInTheDocument();
+    // Ok klavye gezintisinde atlanır: ↓ sonraki tabloya iner.
+    await user.keyboard('{ArrowDown}');
+    expect(tables.getByRole('button', { name: 'uzak foreign' })).toHaveFocus();
+  });
+
+  it('index ve trigger menüsünde "Adı kopyala"', async () => {
+    const { user } = setup(withCatalog());
+    const tables = await openTables(user);
+    await user.click(tables.getByRole('button', { name: 'musteri içeriği' }));
+    await user.click(tables.getByRole('button', { name: "Index'ler 2" }));
+    await user.click(tables.getByRole('button', { name: "Trigger'lar 1" }));
+    await user.pointer({ keys: '[MouseRight]', target: tables.getByRole('button', { name: 'pk_musteri PK' }) });
+    await user.click(screen.getByRole('menuitem', { name: 'Adı kopyala' }));
+    expect(await navigator.clipboard.readText()).toBe('public.pk_musteri');
+    await user.pointer({ keys: '[MouseRight]', target: tables.getByRole('button', { name: 'Denetim' }) });
+    await user.click(screen.getByRole('menuitem', { name: 'Adı kopyala' }));
+    expect(await navigator.clipboard.readText()).toBe('"Denetim"');
+  });
+
+  it('arama index adını bulur; klasörü, tablosu ve şeması açılır', async () => {
+    const { user } = setup(withCatalog());
+    const schemas = await openSchemas(user);
+    // Katalog yüklensin diye şema bir kez açılıp kapanır.
+    await user.click(schemas.getByRole('button', { name: 'public' }));
+    await within(panel()).findByRole('button', { name: /^Tablolar / });
+    await user.click(schemas.getByRole('button', { name: 'public' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Gezginde ara' }), 'no_key');
+    expect(within(panel()).getByRole('button', { name: /^Tablolar / })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(panel()).getByRole('button', { name: 'siparis içeriği' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(panel()).getByRole('button', { name: "Index'ler 1" })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(panel()).getByRole('button', { name: 'siparis_no_key unique' })).toBeInTheDocument();
+    expect(within(panel()).queryByRole('button', { name: 'musteri' })).not.toBeInTheDocument();
   });
 
   it('veritabanına sağ tık: "Yeni konsol" o veritabanında yeni konsol sekmesi açar, aktif sekmenin hedefi değişmez', async () => {

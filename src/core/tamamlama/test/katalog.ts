@@ -33,6 +33,8 @@ export const KATALOG: Catalog = {
   kullaniciTipleri: [],
   fonksiyonlar: [],
   fkler: [],
+  indexler: [],
+  triggerlar: [],
 };
 
 /** Veritabanı seçiminde görünür şemalar (`gizli` değil). */

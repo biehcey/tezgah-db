@@ -21,7 +21,7 @@ import { Rozet } from '../ortak/Rozet';
 import type { ConnectionSession } from '../veritabanlari/hedef';
 import { Yukleniyor } from '../ortak/Yukleniyor';
 import { connKey, dbKey, folderKey, hiddenSchemasKey, schemaFolderKeys, schemaKey, schemasOf } from './anahtarlar';
-import { SemaNesneleri } from './SemaNesneleri';
+import { SemaNesneleri, type SchemaChildRef } from './SemaNesneleri';
 
 /** Son içe aktarmanın izleri: bir sonraki içe aktarmaya kadar "yeni" rozeti ve toplu test sonucu. */
 export interface ImportMarks {
@@ -49,6 +49,8 @@ interface Props {
   /** Veritabanı ve tablo satırına sağ tık (Yeni konsol, Hedef yap…). */
   onDatabaseMenu: (connection: Connection, database: string, at: MenuPosition) => void;
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition) => void;
+  /** Tablonun altındaki index ya da trigger satırına sağ tık. */
+  onChildMenu: (connection: Connection, database: string, child: SchemaChildRef, at: MenuPosition) => void;
   /** Sürükle-bırakla klasör değişimi; `null` Klasörsüz. */
   onMove: (connection: Connection, folderId: string | null) => void;
   /** Boş listedeki düğmeler. */
@@ -576,6 +578,7 @@ function VeritabaniDugumleri({
                     toggle={toggle}
                     onOpenTable={props.onOpenTable}
                     onTableMenu={props.onTableMenu}
+                    onChildMenu={props.onChildMenu}
                   />
                 )}
               </li>

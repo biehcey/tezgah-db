@@ -33,6 +33,7 @@ import { ApiError, connectionRequest, useApi } from './api/client';
 import { HizliGecis, type PaletteCommand } from './hizli-gecis/HizliGecis';
 import { BaglantiFormu } from './baglantilar/BaglantiFormu';
 import { GezginAgaci, type ImportMarks } from './gezgin/GezginAgaci';
+import type { SchemaChildRef } from './gezgin/SemaNesneleri';
 import { IceAktarma } from './ice-aktarma/IceAktarma';
 import { IceAktarmaSonucu } from './ice-aktarma/IceAktarmaSonucu';
 import type { ImportApplyResponse } from '../core/ice-aktarma/sozlesme';
@@ -770,6 +771,15 @@ export function App() {
     ]);
   }
 
+  /**
+   * Index ya da trigger menüsü. Index adı şema nitelikli kopyalanır; trigger şemaya değil tablosuna
+   * aittir (`… ON tablo`), adı tek başına kopyalanır.
+   */
+  function childMenu(_connection: Connection, _database: string, child: SchemaChildRef, at: MenuPosition) {
+    const name = child.tur === 'indexler' ? `${identSql(child.sema)}.${identSql(child.ad)}` : identSql(child.ad);
+    showMenu(`${child.sema}.${child.ad} menüsü`, at, [{ label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(name, 'Ad') }]);
+  }
+
   function folderMenu(folder: Folder, at: MenuPosition) {
     showMenu(`${folder.name} klasör menüsü`, at, [
       { label: 'Yeniden adlandır', icon: <Pencil />, onSelect: () => setFolderDialog({ kind: 'yeniden-adlandir', folder }) },
@@ -884,6 +894,7 @@ export function App() {
               onFolderMenu={folderMenu}
               onDatabaseMenu={databaseMenu}
               onTableMenu={tableMenu}
+              onChildMenu={childMenu}
               onMove={(connection, folderId) => void move(connection, folderId)}
               onImport={() => setImportOpen(true)}
               onNew={() => open({ kind: 'yeni' })}

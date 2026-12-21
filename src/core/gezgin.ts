@@ -3,7 +3,7 @@
  * kutusunun neyi gösterip neyi açtığı, şemanın altındaki nesne klasörleri ve tablo satırındaki
  * tahmini satır sayısı.
  */
-import { searchTables, type Catalog, type CatalogRelation, type RelationKind } from './katalog';
+import { searchTables, type Catalog, type CatalogRelation, type IndexConstraint, type RelationKind } from './katalog';
 
 /** Aramaya giren düğüm: yalnızca bilinen (yüklenmiş) çocuklarıyla. Arama hiçbir şey yüklemez. */
 export interface SearchNode {
@@ -65,6 +65,40 @@ export interface SchemaObject {
   ad: string;
   isaret: ObjectMark | null;
   iliski: CatalogRelation;
+  /**
+   * Genişletilebilen nesnenin çocuk klasörleri (boş klasör yok): tablo ve materialized view her
+   * zaman genişletilebilir (klasörü olmasa da), view yalnızca trigger'ı varsa. Genişletilemeyende yok.
+   */
+  cocuklar?: SchemaChildFolder[];
+}
+
+/** Tablonun (view'ın, materialized view'ın) altındaki klasör türleri, gösterim sırasıyla. */
+export type ChildFolderKind = 'indexler' | 'triggerlar';
+
+/** Index'in ya da trigger'ın düğümü; index'te arkasındaki kısıt işareti (`pk` / `unique`). */
+export interface SchemaChild {
+  ad: string;
+  isaret: IndexConstraint | null;
+}
+
+export interface SchemaChildFolder {
+  tur: ChildFolderKind;
+  baslik: string;
+  sayi: number;
+  /** Ada göre sıralı. */
+  nesneler: SchemaChild[];
+}
+
+/** İlişkinin çocuk klasörleri; genişletilemeyen ilişkide (trigger'sız view) `undefined`. */
+function childFolders(catalog: Catalog, r: CatalogRelation): SchemaChildFolder[] | undefined {
+  const own = (x: { sema: string; iliski: string }) => x.sema === r.sema && x.iliski === r.ad;
+  const indexes = catalog.indexler.filter(own).map((i) => ({ ad: i.ad, isaret: i.kisit }));
+  const triggers = catalog.triggerlar.filter(own).map((t) => ({ ad: t.ad, isaret: null }));
+  if (r.tur === 'v' && triggers.length === 0) return undefined;
+  const folders: SchemaChildFolder[] = [];
+  if (indexes.length > 0) folders.push({ tur: 'indexler', baslik: "Index'ler", sayi: indexes.length, nesneler: indexes });
+  if (triggers.length > 0) folders.push({ tur: 'triggerlar', baslik: "Trigger'lar", sayi: triggers.length, nesneler: triggers });
+  return folders;
 }
 
 export interface SchemaFolder {
@@ -87,7 +121,12 @@ const MARKS: Partial<Record<RelationKind, ObjectMark>> = { p: 'bolumlu', f: 'for
 export function schemaFolders(catalog: Catalog, schema: string): SchemaFolder[] {
   const relations = searchTables(catalog, [schema], '');
   return RELATION_FOLDERS.flatMap(({ tur, baslik, kinds }) => {
-    const nesneler = relations.filter((r) => kinds.includes(r.tur)).map((r) => ({ ad: r.ad, isaret: MARKS[r.tur] ?? null, iliski: r }));
+    const nesneler = relations
+      .filter((r) => kinds.includes(r.tur))
+      .map((r): SchemaObject => {
+        const cocuklar = childFolders(catalog, r);
+        return { ad: r.ad, isaret: MARKS[r.tur] ?? null, iliski: r, ...(cocuklar && { cocuklar }) };
+      });
     return nesneler.length === 0 ? [] : [{ tur, baslik, sayi: nesneler.length, nesneler }];
   });
 }
@@ -96,17 +135,31 @@ export function schemaFolders(catalog: Catalog, schema: string): SchemaFolder[] 
 export interface FolderKeys {
   folder: (folder: SchemaFolder) => string;
   object: (folder: SchemaFolder, object: SchemaObject) => string;
+  /** Nesnenin altındaki klasör (Index'ler, Trigger'lar). */
+  childFolder: (folder: SchemaFolder, object: SchemaObject, child: SchemaChildFolder) => string;
+  /** Nesnenin altındaki index ya da trigger. */
+  child: (folder: SchemaFolder, object: SchemaObject, child: SchemaChildFolder, item: SchemaChild) => string;
 }
 
 /**
- * Klasör ağacının arama düğümleri: nesne ad ve `şema.ad` ile aranır; klasör başlığı aranmaz,
- * altında eşleşme varsa açılır.
+ * Klasör ağacının arama düğümleri: nesne, index ve trigger ad ve `şema.ad` ile aranır; klasör
+ * başlıkları aranmaz, altında eşleşme varsa açılır (index ya da trigger eşleşince klasörü ve
+ * ilişkisi de).
  */
 export function folderSearchNodes(folders: readonly SchemaFolder[], schema: string, keys: FolderKeys): SearchNode[] {
+  const texts = (ad: string) => [ad, `${schema}.${ad}`];
   return folders.map((f) => ({
     key: keys.folder(f),
     metinler: [],
-    cocuklar: f.nesneler.map((n) => ({ key: keys.object(f, n), metinler: [n.ad, `${schema}.${n.ad}`], cocuklar: [] })),
+    cocuklar: f.nesneler.map((n) => ({
+      key: keys.object(f, n),
+      metinler: texts(n.ad),
+      cocuklar: (n.cocuklar ?? []).map((c) => ({
+        key: keys.childFolder(f, n, c),
+        metinler: [],
+        cocuklar: c.nesneler.map((i) => ({ key: keys.child(f, n, c, i), metinler: texts(i.ad), cocuklar: [] })),
+      })),
+    })),
   }));
 }
 

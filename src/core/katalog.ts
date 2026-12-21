@@ -71,6 +71,29 @@ export interface Catalog {
   fonksiyonlar: CatalogFunction[];
   /** İki ucu da görünür şemalarda olan FK'ler; kaynak şema, ilişki, FK adı sırasıyla. */
   fkler: CatalogForeignKey[];
+  /** Görünür şemalardaki tablo ve materialized view index'leri; şema, ilişki, ad sırasıyla. */
+  indexler: CatalogIndex[];
+  /** Görünür şemalardaki tablo ve view trigger'ları (`tgisinternal` olanlar yok); şema, ilişki, ad sırasıyla. */
+  triggerlar: CatalogTrigger[];
+}
+
+/** Index'in arkasındaki kısıt: PK ya da unique constraint (`pg_constraint.conindid`); yoksa `null`. */
+export type IndexConstraint = 'pk' | 'unique';
+
+/** Bir tablonun ya da materialized view'ın index'i. */
+export interface CatalogIndex {
+  sema: string;
+  /** Index'in tablosu ya da materialized view'ı. */
+  iliski: string;
+  ad: string;
+  kisit: IndexConstraint | null;
+}
+
+/** Bir tablonun ya da view'ın trigger'ı. */
+export interface CatalogTrigger {
+  sema: string;
+  iliski: string;
+  ad: string;
 }
 
 /** FK'nin bir ucu; `kolonlar` FK sırasıyla, öbür ucun `kolonlar`'ıyla eşleşik. */
@@ -141,6 +164,10 @@ export interface CatalogRows {
   fonksiyonlar: readonly Record<string, string | null>[];
   /** FK kolon çifti başına bir satır (`sira`: FK içindeki 1 tabanlı sıra). */
   fkler: readonly Record<string, string | null>[];
+  /** Index başına bir satır (`kisit`: `contype`, `p`/`u`/…; kısıtsız index'te `null`); verilmezse boş. */
+  indexler?: readonly Record<string, string | null>[];
+  /** Trigger başına bir satır; verilmezse boş. */
+  triggerlar?: readonly Record<string, string | null>[];
 }
 
 /** Postgres'in `bool` metni (`t` ya da `::text` ile `true`). */
@@ -153,7 +180,7 @@ export const iliskiAnahtari = (sema: string, ad: string) => `${sema}\u0000${ad}`
  * Sorgu satırlarından katalog: kolon satırları ilişkilerine toplanır, PK kolonları indeks sırasına
  * dizilir. Tanınmayan `relkind` atlanır.
  */
-export function buildCatalog({ semalar, defaultSchema, iliskiler, tipler, fonksiyonlar, fkler }: CatalogRows): Catalog {
+export function buildCatalog({ semalar, defaultSchema, iliskiler, tipler, fonksiyonlar, fkler, indexler = [], triggerlar = [] }: CatalogRows): Catalog {
   const relations = new Map<string, CatalogRelation & { pkSira: { ad: string; sira: number }[] }>();
   for (const row of iliskiler) {
     const tur = row.tur as RelationKind;
@@ -194,7 +221,34 @@ export function buildCatalog({ semalar, defaultSchema, iliskiler, tipler, fonksi
     kullaniciTipleri: userTypes.sort(compare),
     fonksiyonlar: buildFunctions(fonksiyonlar),
     fkler: buildForeignKeys(fkler),
+    indexler: buildIndexes(indexler),
+    triggerlar: buildTriggers(triggerlar),
   };
+}
+
+const byRelationThenName = (a: { sema: string; iliski: string; ad: string }, b: { sema: string; iliski: string; ad: string }) =>
+  compare(a.sema, b.sema) || compare(a.iliski, b.iliski) || compare(a.ad, b.ad);
+
+const INDEX_CONSTRAINTS: Record<string, IndexConstraint> = { p: 'pk', u: 'unique' };
+
+/** Index satırları; şeması, ilişkisi ya da adı eksik satır atlanır. PK/unique dışındaki kısıt (exclusion) işaretsiz. */
+function buildIndexes(rows: readonly Record<string, string | null>[]): CatalogIndex[] {
+  const list: CatalogIndex[] = [];
+  for (const { sema, iliski, ad, kisit } of rows) {
+    if (sema == null || iliski == null || ad == null) continue;
+    list.push({ sema, iliski, ad, kisit: (kisit != null && INDEX_CONSTRAINTS[kisit]) || null });
+  }
+  return list.sort(byRelationThenName);
+}
+
+/** Trigger satırları; şeması, ilişkisi ya da adı eksik satır atlanır. */
+function buildTriggers(rows: readonly Record<string, string | null>[]): CatalogTrigger[] {
+  const list: CatalogTrigger[] = [];
+  for (const { sema, iliski, ad } of rows) {
+    if (sema == null || iliski == null || ad == null) continue;
+    list.push({ sema, iliski, ad });
+  }
+  return list.sort(byRelationThenName);
 }
 
 /** Fonksiyon satırları; tanınmayan `prokind` ya da adsız satır atlanır. Aşırı yüklemeler okunduğu sırada kalır. */
