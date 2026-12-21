@@ -65,6 +65,18 @@ Okuma modu ifadeye bakarak karar verir ve yanılabilir: yazan bir fonksiyonu ça
 
 Tablo sekmesi her sayfayı kısa, ayrı bir `BEGIN READ ONLY` sorgusuyla çeker ve açık transaction tutmaz. PK'lı tabloda varsayılan sıralamayla sayfalar keyset ile çekilir. PK'sız tabloda ya da kendi `ORDER BY`'ınızla sayfalar `OFFSET` ile çekilir: **sayfalar arası tutarlılık garanti değildir**; sayfalar arasında tablo değişirse satırlar atlanabilir ya da tekrar görünebilir.
 
+## Gezgin
+
+Gezginde bir şema açılınca altındaki nesneler türlerine göre klasörlenir: Tablolar, Görünümler, Materialized view'lar, Fonksiyonlar, Prosedürler ve Sequence'ler. Klasör başlığında nesne sayısı yazar, boş klasörler gizlenir. Bölümlü ve foreign tablolar, aggregate ve window fonksiyonları soluk bir işaretle ayrılır; her fonksiyon aşırı yüklemesi `ad(argümanlar)` etiketli ayrı bir satırdır, `pg_catalog`'un fonksiyonları gezginde yoktur. Bir kolona bağlı sequence'in yanında `tablo.kolon` yazar.
+
+Tablo ve materialized view satırının oku (klavyede →) Index'ler ve Trigger'lar klasörlerini açar; satıra tıklamak Tablo sekmesini açar. Gezgin araması nesne, index ve trigger adlarında arar ve eşleşmenin yolunu açar; yalnızca katalogu yüklenmiş şemalarda bulur ve kendisi bir şey yüklemez. Gezgin ↑/↓, Home/End ve ←/→ ile gezilir; sağ tık menüsü (ya da bağlam menüsü tuşu, Shift+F10) "DDL'i göster" ve "Adı kopyala" içerir. Gezginden hiçbir nesne oluşturulmaz ya da değiştirilmez.
+
+## DDL görünümü
+
+Fonksiyon, prosedür, sequence, index ya da trigger satırına tıklamak (tablo, view ve materialized view için menüdeki "DDL'i göster") nesnenin `CREATE` metnini, açıklamalarıyla (`COMMENT ON`) birlikte salt okunur bir pencerede açar. **Kopyala** metni panoya yazar; **Yeni konsolda aç** metni nesnenin hedefinde yeni bir konsol sekmesinde açar, aktif sekmenin hedefi değişmez. Esc pencereyi kapatıp odağı gezgine verir.
+
+Metin her açılışta sunucudan, kısa bir salt okunur transaction'da ve boş `search_path` ile okunur; bu yüzden adlar her zaman şemayla nitelikli yazılır ve metin başka bir veritabanında olduğu gibi çalıştırılabilir. Postgres'in tablo, sequence ve aggregate için hazır bir fonksiyonu olmadığından bu metinleri Tezgah üretir (kolonlar, constraint'ler, bölümlü tablo ve partition, foreign tablo, index'ler ve trigger'lar); diğer türler `pg_get_viewdef`, `pg_get_functiondef`, `pg_get_indexdef`, `pg_get_triggerdef` ile gelir. Metin `pg_dump`'ın yerine geçmez: sahiplik, `GRANT`/`REVOKE`, RLS ve policy'ler, storage parametreleri, tablespace ve sequence'in mevcut değeri yazılmaz. Nesne bu arada silinmişse uyarı ve **Katalogu yenile** düğmesi görünür.
+
 ## Konsol sekmeleri
 
 Konsol sekmelerinin metni ve hedefi (bağlantı, veritabanı) yapılandırma dizinindeki `konsol/sekmeler.json` dosyasına yazılır ve Tezgah açılınca geri gelir; geri gelen sekmeler hiçbir sunucuya kendiliğinden bağlanmaz. Yazma kilidi ve sonuçlar dosyaya yazılmaz. Dosya düz metindir ve script'teki sırlar maskelenmez; POSIX'te `0600` izinle yazılır.

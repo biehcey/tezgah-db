@@ -1,5 +1,21 @@
 # Sürüm notları
 
+## 0.7.0
+
+### Gezginde şema nesneleri
+
+- Bir şemanın altı türlerine göre klasörlenir: **Tablolar**, **Görünümler**, **Materialized view'lar**, **Fonksiyonlar**, **Prosedürler**, **Sequence'ler**. Başlıkta nesne sayısı yazar, boş klasör gizlenir; nesnesiz şemada "Bu şemada nesne yok." görünür. Klasörler ←/→ ile açılıp kapanır.
+- Her türün kendi ikonu var; bölümlü ve foreign tablolar, aggregate ve window fonksiyonları satırda soluk bir işaretle ayrılır. Fonksiyon ve prosedürlerin her aşırı yüklemesi `ad(argümanlar)` etiketli ayrı satırdır; `pg_catalog` gezginde görünmez. Bir kolona bağlı sequence'in (serial, identity, `OWNED BY`) yanında soluk `tablo.kolon` yazar.
+- Tablo ve materialized view'ın (trigger'ı olan view'ın da) açma oku **Index'ler** ve **Trigger'lar** klasörlerini açar; PK ve unique index'leri işaretli, FK'lerin iç trigger'ları gizli. Satıra tıklamak Tablo sekmesini açmaya devam eder.
+- Gezgin araması index, trigger, fonksiyon (yalnızca adıyla) ve sequence adlarını da bulur ve eşleşmenin yolunu (klasör, tablo) açar.
+- Sağ tık menüsünde (bağlam menüsü tuşu ya da Shift+F10 da açar) her nesne için "DDL'i göster" ve "Adı kopyala".
+
+### DDL görünümü
+
+- Fonksiyon, prosedür, aggregate, sequence, index ya da trigger satırına tıklamak; tablo, view ve materialized view menüsünde "DDL'i göster" nesnenin tanımını salt okunur, SQL renklendirmeli bir pencerede açar. Başlıkta tür, `şema.ad`, hedef ve ortam rozeti; **Kopyala** metni panoya yazar, **Yeni konsolda aç** metni nesnenin hedefinde yeni bir konsol sekmesinde açar. Esc odağı gezgin satırına geri verir.
+- Metin her açılışta sunucudan, salt okunur bir transaction'da ve boş `search_path` ile okunur: adlar her zaman şemayla nitelikli yazılır. View, matview, fonksiyon, prosedür, index ve trigger `pg_get_*def` ile; tablo (kolonlar, collation, DEFAULT, generated ve identity kolonlar, PK/unique/check/FK/exclusion, bölümlü tablo ve partition, foreign tablo, index'ler, trigger'lar), sequence ve aggregate metni Tezgah'ta üretilir. Açıklamalar `COMMENT ON` olarak eklenir.
+- Nesne bu arada silinmişse "Bu nesne artık yok; katalog yenilenebilir." uyarısı ve **Katalogu yenile** düğmesi görünür.
+
 ## 0.6.0
 
 - Sekme şeridi: sağ tık menüsü (Kapat, Diğer sekmeleri kapat, Tüm sekmeleri kapat, Soldaki/Sağdaki sekmeleri kapat); orta tık sekmeyi, × düğmesine Alt+tık diğer sekmeleri kapatır. Bekleyen değişikliği olan Tablo sekmesi kapanacaksa önce sorulur.
