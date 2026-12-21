@@ -6,7 +6,8 @@
  */
 import type { SearchParams } from './gecmis-filtresi';
 import { sqlLiteral } from './grid/sql';
-import type { CatalogFunction } from './katalog';
+import type { ChildFolderKind } from './gezgin';
+import type { CatalogFunction, RelationKind } from './katalog';
 import { identSql } from './tamamlama/adlar';
 
 export const DDL_TURLERI = ['tablo', 'gorunum', 'matview', 'fonksiyon', 'prosedur', 'aggregate', 'sequence', 'index', 'trigger'] as const;
@@ -60,6 +61,40 @@ export function functionDdlRequest(f: CatalogFunction): DdlIstegi {
   const tur: DdlTuru = f.tur === 'p' ? 'prosedur' : f.tur === 'a' ? 'aggregate' : 'fonksiyon';
   return { tur, sema: f.sema, ad: f.ad, argumanlar: f.kimlikArgumanlari };
 }
+
+/** İlişki türünün DDL türü: tablo (bölümlü ve foreign dahil), view, matview. */
+const RELATION_DDL: Record<RelationKind, DdlTuru> = { r: 'tablo', p: 'tablo', f: 'tablo', v: 'gorunum', m: 'matview' };
+
+/** İlişki satırının DDL isteği; türü bilinmiyorsa (`kind` verilmemiş) `null`: menüde "DDL'i göster" yok. */
+export function relationDdlRequest(sema: string, ad: string, kind: RelationKind | undefined): DdlIstegi | null {
+  return kind ? { tur: RELATION_DDL[kind], sema, ad } : null;
+}
+
+export const sequenceDdlRequest = (sema: string, ad: string): DdlIstegi => ({ tur: 'sequence', sema, ad });
+
+/** Tablonun (view'ın, materialized view'ın) altındaki bir index ya da trigger. */
+export interface SchemaChildRef {
+  sema: string;
+  /** Index'in ya da trigger'ın ilişkisi. */
+  iliski: string;
+  tur: ChildFolderKind;
+  ad: string;
+}
+
+/** Index ya da trigger'ın DDL isteği: aynı ad başka tablolarda da olabilir, tablosuyla seçilir. */
+export const childDdlRequest = (child: SchemaChildRef): DdlIstegi => ({
+  tur: child.tur === 'indexler' ? 'index' : 'trigger',
+  sema: child.sema,
+  ad: child.ad,
+  tablo: child.iliski,
+});
+
+/**
+ * Index ya da trigger'ın "Adı kopyala" metni: index adı şema nitelikli; trigger şemaya değil
+ * tablosuna aittir (`… ON tablo`), adı tek başına.
+ */
+export const childCopyName = (child: SchemaChildRef): string =>
+  child.tur === 'indexler' ? nitelikliAd(child.sema, child.ad) : identSql(child.ad);
 
 /** İsteğin URL parametreleri (`new URLSearchParams(...)` için). */
 export function ddlSearchParams(istek: DdlIstegi): Record<string, string> {

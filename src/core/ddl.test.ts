@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { aggregateDdl, ddlSearchParams, fonksiyonDdl, matviewDdl, parseDdlRequest, viewDdl } from './ddl';
+import {
+  aggregateDdl,
+  childCopyName,
+  childDdlRequest,
+  ddlSearchParams,
+  fonksiyonDdl,
+  functionDdlRequest,
+  matviewDdl,
+  parseDdlRequest,
+  relationDdlRequest,
+  sequenceDdlRequest,
+  viewDdl,
+  type SchemaChildRef,
+} from './ddl';
+import type { CatalogFunction, FunctionKind } from './katalog';
 import { splitStatements } from './ifade-bolme';
 
 const statements = (ddl: string) => splitStatements(ddl).map((s) => s.text);
@@ -142,5 +156,40 @@ describe('DDL isteği', () => {
     expect(params).toEqual({ tur: 'fonksiyon', sema: 'Satış & co', ad: 'topla', argumanlar: 'integer, text' });
     expect(parseDdlRequest({ get: (name) => params[name] ?? null })).toEqual(istek);
     expect(ddlSearchParams({ tur: 'gorunum', sema: 's', ad: 'v' })).toEqual({ tur: 'gorunum', sema: 's', ad: 'v' });
+  });
+});
+
+describe('Gezgin satırının DDL isteği ve kopyalanan adı', () => {
+  it('ilişki: tablo, bölümlü ve foreign tablo `tablo`, view `gorunum`, matview `matview`; türü bilinmeyende istek yok', () => {
+    expect(relationDdlRequest('s', 't', 'r')).toEqual({ tur: 'tablo', sema: 's', ad: 't' });
+    expect(relationDdlRequest('s', 't', 'p')?.tur).toBe('tablo');
+    expect(relationDdlRequest('s', 't', 'f')?.tur).toBe('tablo');
+    expect(relationDdlRequest('s', 'v', 'v')).toEqual({ tur: 'gorunum', sema: 's', ad: 'v' });
+    expect(relationDdlRequest('s', 'm', 'm')).toEqual({ tur: 'matview', sema: 's', ad: 'm' });
+    expect(relationDdlRequest('s', 't', undefined)).toBeNull();
+  });
+
+  it('sequence', () => {
+    expect(sequenceDdlRequest('Satış', 'Fatura No')).toEqual({ tur: 'sequence', sema: 'Satış', ad: 'Fatura No' });
+  });
+
+  it('fonksiyon: prosedür `prosedur`, aggregate `aggregate`, window ve fonksiyon `fonksiyon`; kimlik argümanlarıyla', () => {
+    const f = (tur: FunctionKind): CatalogFunction => ({
+      sema: 's', ad: 'f', tur, argumanlar: 'a integer DEFAULT 0', kimlikArgumanlari: 'a integer', donus: 'integer', kumeDondurur: false, aciklama: null,
+    });
+    expect(functionDdlRequest(f('f'))).toEqual({ tur: 'fonksiyon', sema: 's', ad: 'f', argumanlar: 'a integer' });
+    expect(functionDdlRequest(f('w')).tur).toBe('fonksiyon');
+    expect(functionDdlRequest(f('p')).tur).toBe('prosedur');
+    expect(functionDdlRequest(f('a')).tur).toBe('aggregate');
+  });
+
+  it('index ve trigger tablosuyla istenir; index adı şema nitelikli, trigger adı (tablosuna ait) tek başına kopyalanır', () => {
+    const index: SchemaChildRef = { sema: 'Satış', iliski: 'Sipariş', tur: 'indexler', ad: 'Ad İndexi' };
+    const trigger: SchemaChildRef = { sema: 'Satış', iliski: 'Sipariş', tur: 'triggerlar', ad: 'Denetim' };
+    expect(childDdlRequest(index)).toEqual({ tur: 'index', sema: 'Satış', ad: 'Ad İndexi', tablo: 'Sipariş' });
+    expect(childDdlRequest(trigger)).toEqual({ tur: 'trigger', sema: 'Satış', ad: 'Denetim', tablo: 'Sipariş' });
+    expect(childCopyName(index)).toBe('"Satış"."Ad İndexi"');
+    expect(childCopyName(trigger)).toBe('"Denetim"');
+    expect(childCopyName({ ...trigger, ad: 'denetim' })).toBe('denetim');
   });
 });

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, 
 import type { Folder } from '../../core/ayarlar';
 import { connectionAddress, isProd, type Connection, type DatabaseSelection } from '../../core/baglanti';
 import { folderSearchNodes, schemaFolders, searchTree, type SearchNode, type TreeSearch } from '../../core/gezgin';
-import type { DdlIstegi } from '../../core/ddl';
+import type { DdlIstegi, SchemaChildRef } from '../../core/ddl';
 import type { ImportTestState } from '../../core/ice-aktarma/toplu-baglanti-testi';
 import type { CatalogFunction, RelationKind } from '../../core/katalog';
 import { Circle, Ellipsis, Eye, EyeOff, RefreshCw, Star, TriangleAlert } from 'lucide-react';
@@ -23,7 +23,7 @@ import { Rozet } from '../ortak/Rozet';
 import type { ConnectionSession } from '../veritabanlari/hedef';
 import { Yukleniyor } from '../ortak/Yukleniyor';
 import { connKey, dbKey, folderKey, hiddenSchemasKey, schemaFolderKeys, schemaKey, schemasOf } from './anahtarlar';
-import { SemaNesneleri, type SchemaChildRef } from './SemaNesneleri';
+import { SemaNesneleri } from './SemaNesneleri';
 
 /** Son içe aktarmanın izleri: bir sonraki içe aktarmaya kadar "yeni" rozeti ve toplu test sonucu. */
 export interface ImportMarks {
@@ -48,7 +48,7 @@ interface Props {
   onSelect: (id: string) => void;
   onConnectionMenu: (connection: Connection, at: MenuPosition) => void;
   onFolderMenu: (folder: Folder, at: MenuPosition) => void;
-  /** Veritabanı ve tablo satırına sağ tık (Yeni konsol, Hedef yap…). */
+  /** Veritabanı satırına sağ tık (Yeni konsol, Hedef yap, Adı kopyala). */
   onDatabaseMenu: (connection: Connection, database: string, at: MenuPosition) => void;
   /** `kind`: ilişkinin türü (menüde türe göre öğeler, ör. view'da "DDL'i göster"). */
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
@@ -97,16 +97,18 @@ const HEDEF_ISARETI = (
 
 type SchemaState = { kind: 'yukleniyor' } | { kind: 'tamam'; schemas: string[] } | { kind: 'hata'; message: string };
 
-/**
- * Kenar çubuğundaki gezgin: tek ağaç, klasör › bağlantı › veritabanı › şema › tablo; üstte tek
- * arama kutusu. Bağlantıya tıklamak onu seçer ve açar; ok (ya da ←/→) açar/kapatır. Bağlanmamış
- * bağlantının altında kayıtlı Veritabanı seçimi görünür; hedef bağlanmadan seçilebilir. Şemaları
- * açmak hedefe bağlanır; şemayı açmak katalogu ister. Görünür olmayan şemalar tek satırda toplanır.
- * Arama yalnızca bilinen (yüklenmiş) düğümlerde yapılır; hiçbir şey yüklemez, hiçbir yere bağlanmaz.
- */
 /** Ağaç satırlarının ana düğmeleri (ok tuşlarıyla gezilenler), görünen sırayla. */
 const AGAC_SATIRI = '.klasor-basligi, .baglanti-satiri, .veritabani-adi, .sema-adi, .nesne-klasoru, .tablo-adi';
 
+/**
+ * Kenar çubuğundaki gezgin: tek ağaç, klasör › bağlantı › veritabanı › şema › nesne klasörü
+ * (Tablolar, Görünümler, Fonksiyonlar…) › nesne › (tablo, view ve materialized view'da)
+ * Index'ler / Trigger'lar › index ya da trigger; üstte tek arama kutusu. Bağlantıya tıklamak onu
+ * seçer ve açar; ok (ya da ←/→) açar/kapatır. Bağlanmamış bağlantının altında kayıtlı Veritabanı
+ * seçimi görünür; hedef bağlanmadan seçilebilir. Şemaları açmak hedefe bağlanır; şemayı açmak
+ * katalogu ister. Görünür olmayan şemalar tek satırda toplanır. Arama yalnızca bilinen (yüklenmiş)
+ * düğümlerde yapılır; hiçbir şey yüklemez, hiçbir yere bağlanmaz.
+ */
 export function GezginAgaci(props: Props) {
   const { connections, folders, selectedId, reveal, onRevealed, onFolderMenu, onMove, onSelect, catalogs } = props;
   const api = useApi();

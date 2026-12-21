@@ -9,7 +9,6 @@ import {
 } from '../core/baglanti';
 import { asksForSessionPassword, isPasswordRejected } from '../core/baglanti-testi';
 import { buildConnectionUrl } from '../core/baglanti-url';
-import { identSql } from '../core/tamamlama/adlar';
 import { functionCopyName } from '../core/gezgin';
 import type { CatalogFunction } from '../core/katalog';
 import { asksForSshSecret, type HostKeyProblem } from '../core/ssh-tuneli';
@@ -35,7 +34,6 @@ import { ApiError, connectionRequest, useApi } from './api/client';
 import { HizliGecis, type PaletteCommand } from './hizli-gecis/HizliGecis';
 import { BaglantiFormu } from './baglantilar/BaglantiFormu';
 import { GezginAgaci, type ImportMarks } from './gezgin/GezginAgaci';
-import { childDdlRequest, type SchemaChildRef } from './gezgin/SemaNesneleri';
 import { IceAktarma } from './ice-aktarma/IceAktarma';
 import { IceAktarmaSonucu } from './ice-aktarma/IceAktarmaSonucu';
 import type { ImportApplyResponse } from '../core/ice-aktarma/sozlesme';
@@ -67,7 +65,16 @@ import {
 } from 'lucide-react';
 import { Diyalog } from './ortak/Diyalog';
 import { DdlGorunumu } from './ddl/DdlGorunumu';
-import { functionDdlRequest, type DdlIstegi } from '../core/ddl';
+import {
+  childCopyName,
+  childDdlRequest,
+  functionDdlRequest,
+  nitelikliAd,
+  relationDdlRequest,
+  sequenceDdlRequest,
+  type DdlIstegi,
+  type SchemaChildRef,
+} from '../core/ddl';
 import type { RelationKind } from '../core/katalog';
 import { useBildirimler } from './ortak/Bildirimler';
 import { Konsol } from './konsol/Konsol';
@@ -123,9 +130,6 @@ type HostKeyPrompt = {
   kind: 'hostKeyUnknown' | 'hostKeyMismatch';
   resolve: (retry: boolean) => void;
 };
-
-/** İlişki menüsünde "DDL'i göster"in türü: tablo (bölümlü ve foreign dahil), view, matview. */
-const RELATION_DDL: Record<RelationKind, DdlIstegi['tur']> = { r: 'tablo', p: 'tablo', f: 'tablo', v: 'gorunum', m: 'matview' };
 
 function errorMessage(err: unknown): string {
   if (err instanceof ApiError && err.status === 401) {
@@ -788,11 +792,21 @@ export function App() {
     setDdlView({ connection, database, istek });
   }
 
-  function tableMenu(connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) {
-    const name = `${identSql(schema)}.${identSql(table)}`;
-    const ddlTur = kind && RELATION_DDL[kind];
-    // Satır sağ tıkta (ya da Shift+F10'da) odaklanmıştır.
+  /**
+   * Şema nesnesi menüsünün ortak sonu: "DDL'i göster" (istek varsa), ayırıcı, "Adı kopyala". Menü
+   * açılmadan çağrılır: satır sağ tıkta (ya da Shift+F10'da) odaklanmıştır, pencere kapanınca odak ona döner.
+   */
+  function objectMenuTail(connection: Connection, database: string, istek: DdlIstegi | null, name: string): MenuEntry[] {
     const opener = document.activeElement;
+    return [
+      ...(istek ? [{ label: "DDL'i göster", icon: <FileCode />, onSelect: () => showDdl(connection, database, istek, opener) }] : []),
+      MENU_SEPARATOR,
+      { label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(name, 'Ad') },
+    ];
+  }
+
+  function tableMenu(connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) {
+    const name = nitelikliAd(schema, table);
     showMenu(`${schema}.${table} menüsü`, at, [
       { label: 'Aç', icon: <Table2 />, onSelect: () => openTable(connection, database, schema, table) },
       {
@@ -800,47 +814,20 @@ export function App() {
         icon: <SquareTerminal />,
         onSelect: () => newConsole({ connectionId: connection.id, database }, `SELECT * FROM ${name};`),
       },
-      ...(ddlTur
-        ? [{ label: "DDL'i göster", icon: <FileCode />, onSelect: () => showDdl(connection, database, { tur: ddlTur, sema: schema, ad: table }, opener) }]
-        : []),
-      MENU_SEPARATOR,
-      { label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(name, 'Ad') },
+      ...objectMenuTail(connection, database, relationDdlRequest(schema, table, kind), name),
     ]);
   }
 
   function sequenceMenu(connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) {
-    const name = `${identSql(schema)}.${identSql(sequence)}`;
-    // Satır sağ tıkta (ya da Shift+F10'da) odaklanmıştır.
-    const opener = document.activeElement;
-    showMenu(`${schema}.${sequence} menüsü`, at, [
-      { label: "DDL'i göster", icon: <FileCode />, onSelect: () => showDdl(connection, database, { tur: 'sequence', sema: schema, ad: sequence }, opener) },
-      MENU_SEPARATOR,
-      { label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(name, 'Ad') },
-    ]);
+    showMenu(`${schema}.${sequence} menüsü`, at, objectMenuTail(connection, database, sequenceDdlRequest(schema, sequence), nitelikliAd(schema, sequence)));
   }
 
   function functionMenu(connection: Connection, database: string, fonksiyon: CatalogFunction, at: MenuPosition) {
-    const opener = document.activeElement;
-    showMenu(`${fonksiyon.sema}.${fonksiyon.ad} menüsü`, at, [
-      { label: "DDL'i göster", icon: <FileCode />, onSelect: () => showDdl(connection, database, functionDdlRequest(fonksiyon), opener) },
-      MENU_SEPARATOR,
-      { label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(functionCopyName(fonksiyon), 'Ad') },
-    ]);
+    showMenu(`${fonksiyon.sema}.${fonksiyon.ad} menüsü`, at, objectMenuTail(connection, database, functionDdlRequest(fonksiyon), functionCopyName(fonksiyon)));
   }
 
-  /**
-   * Index ya da trigger menüsü. Index adı şema nitelikli kopyalanır; trigger şemaya değil tablosuna
-   * aittir (`… ON tablo`), adı tek başına kopyalanır.
-   */
   function childMenu(connection: Connection, database: string, child: SchemaChildRef, at: MenuPosition) {
-    const name = child.tur === 'indexler' ? `${identSql(child.sema)}.${identSql(child.ad)}` : identSql(child.ad);
-    // Satır sağ tıkta (ya da Shift+F10'da) odaklanmıştır.
-    const opener = document.activeElement;
-    showMenu(`${child.sema}.${child.ad} menüsü`, at, [
-      { label: "DDL'i göster", icon: <FileCode />, onSelect: () => showDdl(connection, database, childDdlRequest(child), opener) },
-      MENU_SEPARATOR,
-      { label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(name, 'Ad') },
-    ]);
+    showMenu(`${child.sema}.${child.ad} menüsü`, at, objectMenuTail(connection, database, childDdlRequest(child), childCopyName(child)));
   }
 
   function folderMenu(folder: Folder, at: MenuPosition) {

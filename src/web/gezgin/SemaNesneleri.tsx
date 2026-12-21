@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from 'react';
 import { ArrowDownAZ, Folder, Layers, ListOrdered, SquareFunction, Table2, View, Workflow, Zap, type LucideIcon } from 'lucide-react';
 import type { Connection } from '../../core/baglanti';
-import { functionDdlRequest, type DdlIstegi } from '../../core/ddl';
+import { childDdlRequest, functionDdlRequest, sequenceDdlRequest, type DdlIstegi, type SchemaChildRef } from '../../core/ddl';
 import {
   compactRowCount,
   objectLabel,
@@ -19,23 +19,6 @@ import type { MenuPosition } from '../ortak/Menu';
 import { AcKapaOku } from '../ortak/ikonlar';
 import { Yukleniyor } from '../ortak/Yukleniyor';
 import { schemaFolderKeys, schemaKey } from './anahtarlar';
-
-/** Tablonun (view'ın, materialized view'ın) altındaki bir index ya da trigger. */
-export interface SchemaChildRef {
-  sema: string;
-  /** Index'in ya da trigger'ın ilişkisi. */
-  iliski: string;
-  tur: ChildFolderKind;
-  ad: string;
-}
-
-/** Index ya da trigger'ın DDL isteği: aynı ad başka tablolarda da olabilir, tablosuyla seçilir. */
-export const childDdlRequest = (child: SchemaChildRef): DdlIstegi => ({
-  tur: child.tur === 'indexler' ? 'index' : 'trigger',
-  sema: child.sema,
-  ad: child.ad,
-  tablo: child.iliski,
-});
 
 interface Props {
   connection: Connection;
@@ -205,7 +188,7 @@ export function SemaNesneleri(props: Props) {
           onClick={(e) => {
             if ('iliski' in n) props.onOpenTable(connection, database, schema, n.ad);
             else if ('fonksiyon' in n) props.onShowDdl(connection, database, functionDdlRequest(n.fonksiyon), e.currentTarget);
-            else if ('sequence' in n) props.onShowDdl(connection, database, { tur: 'sequence', sema: schema, ad: n.ad }, e.currentTarget);
+            else if ('sequence' in n) props.onShowDdl(connection, database, sequenceDdlRequest(schema, n.ad), e.currentTarget);
           }}
           onKeyDown={cocuklar ? arrowToggle((next) => toggle(key, next)) : undefined}
           onContextMenu={(e) => {
