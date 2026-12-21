@@ -15,12 +15,23 @@ describe('buildCatalog: fonksiyonlar', () => {
       { sema: 'pg_catalog', ad: 'row_number', tur: 'w', argumanlar: '', donus: 'bigint', kume: 'f', aciklama: null },
     ]);
     expect(katalog.fonksiyonlar).toEqual([
-      { sema: 'pg_catalog', ad: 'count', tur: 'a', argumanlar: '', donus: 'bigint', kumeDondurur: false, aciklama: 'satır sayısı' },
-      { sema: 'pg_catalog', ad: 'generate_series', tur: 'f', argumanlar: 'integer, integer', donus: 'SETOF integer', kumeDondurur: true, aciklama: null },
-      { sema: 'pg_catalog', ad: 'row_number', tur: 'w', argumanlar: '', donus: 'bigint', kumeDondurur: false, aciklama: null },
-      { sema: 'public', ad: 'arsivle', tur: 'p', argumanlar: '', donus: '', kumeDondurur: false, aciklama: null },
-      { sema: 'public', ad: 'topla', tur: 'f', argumanlar: 'a integer, b integer', donus: 'integer', kumeDondurur: false, aciklama: 'İki sayı' },
-      { sema: 'public', ad: 'topla', tur: 'f', argumanlar: 'a numeric, b numeric', donus: 'numeric', kumeDondurur: false, aciklama: null },
+      { sema: 'pg_catalog', ad: 'count', tur: 'a', argumanlar: '', kimlikArgumanlari: '', donus: 'bigint', kumeDondurur: false, aciklama: 'satır sayısı' },
+      { sema: 'pg_catalog', ad: 'generate_series', tur: 'f', argumanlar: 'integer, integer', kimlikArgumanlari: '', donus: 'SETOF integer', kumeDondurur: true, aciklama: null },
+      { sema: 'pg_catalog', ad: 'row_number', tur: 'w', argumanlar: '', kimlikArgumanlari: '', donus: 'bigint', kumeDondurur: false, aciklama: null },
+      { sema: 'public', ad: 'arsivle', tur: 'p', argumanlar: '', kimlikArgumanlari: '', donus: '', kumeDondurur: false, aciklama: null },
+      { sema: 'public', ad: 'topla', tur: 'f', argumanlar: 'a integer, b integer', kimlikArgumanlari: '', donus: 'integer', kumeDondurur: false, aciklama: 'İki sayı' },
+      { sema: 'public', ad: 'topla', tur: 'f', argumanlar: 'a numeric, b numeric', kimlikArgumanlari: '', donus: 'numeric', kumeDondurur: false, aciklama: null },
+    ]);
+  });
+
+  it('kimlik argümanları ayrıca taşınır (DEFAULT olmadan); satırda yoksa boş', () => {
+    const katalog = satirlar([
+      { sema: 'public', ad: 'topla', tur: 'f', argumanlar: 'a integer, b text DEFAULT \'\'::text', kimlik_argumanlari: 'a integer, b text', donus: 'integer', kume: 'f', aciklama: null },
+      { sema: 'public', ad: 'eski', tur: 'f', argumanlar: 'a integer', donus: 'integer', kume: 'f', aciklama: null },
+    ]);
+    expect(katalog.fonksiyonlar.map((f) => [f.ad, f.argumanlar, f.kimlikArgumanlari])).toEqual([
+      ['eski', 'a integer', ''],
+      ['topla', "a integer, b text DEFAULT ''::text", 'a integer, b text'],
     ]);
   });
 

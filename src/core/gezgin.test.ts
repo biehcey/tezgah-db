@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compactRowCount, folderSearchNodes, schemaFolders, searchTree, type SchemaFolder, type SchemaObject, type SearchNode } from './gezgin';
-import type { Catalog, CatalogRelation, CatalogSequence, RelationKind } from './katalog';
+import { compactRowCount, folderSearchNodes, functionCopyName, objectLabel, schemaFolders, searchTree, type SchemaFolder, type SchemaObject, type SearchNode } from './gezgin';
+import type { Catalog, CatalogFunction, CatalogRelation, CatalogSequence, FunctionKind, RelationKind } from './katalog';
 
 const node = (key: string, cocuklar: SearchNode[] = [], metinler = [key]): SearchNode => ({ key, metinler, cocuklar });
 
@@ -135,6 +135,88 @@ describe("schemaFolders: Sequence'ler klasörü", () => {
     expect(sorted(r.gorunen)).toEqual(['klasor:sequenceler', 'public', 'sequenceler:fatura_no']);
     expect(sorted(r.acik)).toEqual(['klasor:sequenceler', 'public']);
     expect(searchTree([schemaNode], 'musteri.id')!.gorunen.size).toBe(0);
+  });
+
+  it('Sequence’ler klasörü Fonksiyonlar ve Prosedürlerden sonra gelir', () => {
+    const withFunctions: Catalog = { ...CATALOG, fonksiyonlar: [fn('public', 'arsivle', 'p'), fn('public', 'topla', 'f')] };
+    expect(schemaFolders(withFunctions, 'public').map((f) => f.tur)).toEqual(['tablolar', 'fonksiyonlar', 'prosedurler', 'sequenceler']);
+  });
+});
+
+const fn = (sema: string, ad: string, tur: FunctionKind, argumanlar = '', kimlikArgumanlari = argumanlar): CatalogFunction => ({
+  sema,
+  ad,
+  tur,
+  argumanlar,
+  kimlikArgumanlari,
+  donus: tur === 'p' ? '' : 'integer',
+  kumeDondurur: false,
+  aciklama: null,
+});
+
+describe('schemaFolders: Fonksiyonlar ve Prosedürler', () => {
+  const CATALOG: Catalog = {
+    ...catalogOf([rel('public', 'musteri', 'r')]),
+    // buildCatalog sırası: şema, ad; aşırı yüklemeler okunduğu sırada.
+    fonksiyonlar: [
+      fn('pg_catalog', 'lower', 'f', 'text'),
+      fn('public', 'arsivle', 'p', 'gun integer DEFAULT 30', 'gun integer'),
+      fn('public', 'medyan', 'a', 'numeric'),
+      fn('public', 'sira_no', 'w', ''),
+      fn('public', 'topla', 'f', 'a integer, b integer'),
+      fn('public', 'topla', 'f', "a numeric, b numeric DEFAULT '0'::numeric", 'a numeric, b numeric'),
+      fn('raporlar', 'ozet', 'f', ''),
+    ],
+  };
+
+  it('fonksiyonlar (f, a, w) ve prosedürler (p) ilişkilerden sonra ayrı klasörlerde; aşırı yükleme başına ad(argümanlar) etiketli düğüm', () => {
+    const folders = schemaFolders(CATALOG, 'public');
+    expect(folders.map((f) => `${f.tur} ${f.baslik} ${f.sayi}`)).toEqual(['tablolar Tablolar 1', 'fonksiyonlar Fonksiyonlar 4', 'prosedurler Prosedürler 1']);
+    expect(folders[1]!.nesneler.map((n) => [objectLabel(n), 'isaret' in n ? n.isaret : undefined])).toEqual([
+      ['medyan(numeric)', 'aggregate'],
+      ['sira_no()', 'window'],
+      ['topla(a integer, b integer)', null],
+      ["topla(a numeric, b numeric DEFAULT '0'::numeric)", null],
+    ]);
+    expect(folders[2]!.nesneler.map(objectLabel)).toEqual(['arsivle(gun integer DEFAULT 30)']);
+  });
+
+  it('düğüm kendi aşırı yüklemesini taşır; ilişki düğümünün etiketi adıdır', () => {
+    const [tablolar, fonksiyonlar] = schemaFolders(CATALOG, 'public');
+    const topla = fonksiyonlar!.nesneler[3]!;
+    expect('fonksiyon' in topla && topla.fonksiyon).toBe(CATALOG.fonksiyonlar[5]);
+    expect(topla.ad).toBe('topla');
+    expect(objectLabel(tablolar!.nesneler[0]!)).toBe('musteri');
+  });
+
+  it('pg_catalog’un fonksiyonları gezginde görünmez', () => {
+    expect(schemaFolders(CATALOG, 'pg_catalog')).toEqual([]);
+  });
+
+  it('yalnızca fonksiyonu olan şemada yalnızca Fonksiyonlar klasörü var', () => {
+    expect(schemaFolders(CATALOG, 'raporlar').map((f) => f.baslik)).toEqual(['Fonksiyonlar']);
+  });
+
+  describe('arama', () => {
+    const KEYS = { folder: (f: SchemaFolder) => `klasor:${f.tur}`, object: (f: SchemaFolder, n: SchemaObject) => `${f.tur}:${objectLabel(n)}` };
+    const schemaNode = node('public', folderSearchNodes(schemaFolders(CATALOG, 'public'), 'public', KEYS));
+
+    it('fonksiyon adıyla ve şema.ad ile bulunur; bütün aşırı yüklemeleri görünür', () => {
+      const r = searchTree([schemaNode], 'public.topla')!;
+      expect(sorted(r.gorunen)).toEqual(['fonksiyonlar:topla(a integer, b integer)', "fonksiyonlar:topla(a numeric, b numeric DEFAULT '0'::numeric)", 'klasor:fonksiyonlar', 'public']);
+    });
+
+    it('argüman adlarında ve tiplerinde eşleşmez', () => {
+      expect(searchTree([schemaNode], 'numeric')!.gorunen.size).toBe(0);
+      expect(searchTree([schemaNode], 'gun')!.gorunen.size).toBe(0);
+    });
+  });
+});
+
+describe('functionCopyName: fonksiyonun "Adı kopyala" metni', () => {
+  it('şema.ad(kimlik argümanları); tırnak gerektiren ad tırnaklanır', () => {
+    expect(functionCopyName(fn('public', 'topla', 'f', "a integer, b text DEFAULT ''::text", 'a integer, b text'))).toBe('public.topla(a integer, b text)');
+    expect(functionCopyName(fn('Rapor', 'Aylık Özet', 'p'))).toBe('"Rapor"."Aylık Özet"()');
   });
 });
 

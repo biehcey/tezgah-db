@@ -1,8 +1,8 @@
 import type { KeyboardEvent } from 'react';
-import { Folder, Layers, ListOrdered, Table2, View, type LucideIcon } from 'lucide-react';
+import { Folder, Layers, ListOrdered, SquareFunction, Table2, View, Workflow, type LucideIcon } from 'lucide-react';
 import type { Connection } from '../../core/baglanti';
-import { compactRowCount, schemaFolders, type ObjectMark, type SchemaFolderKind } from '../../core/gezgin';
-import type { RelationKind } from '../../core/katalog';
+import { compactRowCount, objectLabel, schemaFolders, type ObjectMark, type SchemaFolderKind } from '../../core/gezgin';
+import type { CatalogFunction, RelationKind } from '../../core/katalog';
 import type { CatalogEntry } from '../katalog/kataloglar';
 import type { MenuPosition } from '../ortak/Menu';
 import { AcKapaOku } from '../ortak/ikonlar';
@@ -24,6 +24,8 @@ interface Props {
   onOpenTable: (connection: Connection, database: string, schema: string, table: string) => void;
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
   onSequenceMenu: (connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) => void;
+  /** Fonksiyon ya da prosedür satırına sağ tık. */
+  onFunctionMenu: (fonksiyon: CatalogFunction, at: MenuPosition) => void;
 }
 
 /** Klasör türü başına nesne ikonu ve listenin erişilebilir adı (`public tabloları`). */
@@ -31,18 +33,23 @@ const FOLDER_VIEW: Record<SchemaFolderKind, { icon: LucideIcon; liste: string }>
   tablolar: { icon: Table2, liste: 'tabloları' },
   gorunumler: { icon: View, liste: 'görünümleri' },
   matviewler: { icon: Layers, liste: "materialized view'ları" },
+  fonksiyonlar: { icon: SquareFunction, liste: 'fonksiyonları' },
+  prosedurler: { icon: Workflow, liste: 'prosedürleri' },
   sequenceler: { icon: ListOrdered, liste: "sequence'leri" },
 };
 
 const MARK_TEXT: Record<ObjectMark, { metin: string; aciklama: string }> = {
   bolumlu: { metin: 'bölümlü', aciklama: 'Bölümlü tablo' },
   foreign: { metin: 'foreign', aciklama: 'Foreign tablo' },
+  aggregate: { metin: 'aggregate', aciklama: 'Aggregate fonksiyonu' },
+  window: { metin: 'window', aciklama: 'Window fonksiyonu' },
 };
 
 /**
  * Açık şemanın altı: katalogdaki Şema nesneleri türlerine göre sayılı klasörlerde (boş klasör yok).
  * Klasörler kapalı başlar; ←/→ kapatıp açar. Tablo, view ve materialized view'a tıklamak Tablo
- * sekmesini açar. Sequence'in yanında bağlı olduğu `tablo.kolon` soluk yazar.
+ * sekmesini açar; fonksiyon ve prosedür (aşırı yükleme başına `ad(argümanlar)`) ile sequence yalnızca
+ * sağ tık menüsü sunar. Sequence'in yanında bağlı olduğu `tablo.kolon` soluk yazar.
  */
 export function SemaNesneleri(props: Props) {
   const { connection, database, schema, entry, shown, unfiltered, isOpen, toggle } = props;
@@ -85,67 +92,52 @@ export function SemaNesneleri(props: Props) {
                     <ul aria-label={`${schema} ${liste}`} className="agac-tablolari">
                       {f.nesneler
                         .filter((n) => full || shown(keys.object(f, n)))
-                        .map((n) =>
-                          'sequence' in n ? (
-                            <li key={n.ad}>
-                              {/* Tıklama DDL görünümünü açacak (ticket 08); şimdilik yalnızca menü. */}
-                              <button
-                                type="button"
-                                className="tablo-adi"
-                                title={`${schema}.${n.ad}`}
-                                onContextMenu={(e) => {
-                                  e.preventDefault();
-                                  e.currentTarget.focus();
-                                  props.onSequenceMenu(connection, database, schema, n.ad, { x: e.clientX, y: e.clientY });
-                                }}
-                              >
-                                <span className="tablo-ikonu" aria-hidden="true">
-                                  <Icon />
-                                </span>
-                                {n.ad}
-                                {n.sahipEtiketi && (
-                                  <>
-                                    {' '}
-                                    <span className="nesne-isareti" title={n.sequence.sahip?.identity ? 'Identity kolonunun sequence’i' : 'Kolona bağlı (OWNED BY)'}>
-                                      {n.sahipEtiketi}
-                                    </span>
-                                  </>
-                                )}
-                              </button>
-                            </li>
-                          ) : (
-                            <li key={n.ad}>
-                              <button
-                                type="button"
-                                className="tablo-adi"
-                                title={`${schema}.${n.ad}`}
-                                onClick={() => props.onOpenTable(connection, database, schema, n.ad)}
-                                onContextMenu={(e) => {
-                                  e.preventDefault();
-                                  // Menüden açılan pencere kapanınca odak bu satıra döner.
-                                  e.currentTarget.focus();
-                                  props.onTableMenu(connection, database, schema, n.ad, { x: e.clientX, y: e.clientY }, n.iliski.tur);
-                                }}
-                              >
-                                <span className="tablo-ikonu" aria-hidden="true">
-                                  <Icon />
-                                </span>
-                                {n.ad}
-                                {n.isaret && (
-                                  <>
-                                    {' '}
-                                    <span className="nesne-isareti" title={MARK_TEXT[n.isaret].aciklama}>
-                                      {MARK_TEXT[n.isaret].metin}
-                                    </span>
-                                  </>
-                                )}
+                        .map((n) => (
+                          <li key={objectLabel(n)}>
+                            <button
+                              type="button"
+                              className="tablo-adi"
+                              title={`${schema}.${objectLabel(n)}`}
+                              // Fonksiyon, prosedür ve sequence'e tıklamak henüz bir şey açmaz (DDL görünümü ayrı ticket).
+                              onClick={'iliski' in n ? () => props.onOpenTable(connection, database, schema, n.ad) : undefined}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                // Menüden açılan pencere kapanınca odak bu satıra döner.
+                                e.currentTarget.focus();
+                                const at = { x: e.clientX, y: e.clientY };
+                                if ('iliski' in n) props.onTableMenu(connection, database, schema, n.ad, at, n.iliski.tur);
+                                else if ('fonksiyon' in n) props.onFunctionMenu(n.fonksiyon, at);
+                                else props.onSequenceMenu(connection, database, schema, n.ad, at);
+                              }}
+                            >
+                              <span className="tablo-ikonu" aria-hidden="true">
+                                <Icon />
+                              </span>
+                              {objectLabel(n)}
+                              {'isaret' in n && n.isaret && (
+                                <>
+                                  {' '}
+                                  <span className="nesne-isareti" title={MARK_TEXT[n.isaret].aciklama}>
+                                    {MARK_TEXT[n.isaret].metin}
+                                  </span>
+                                </>
+                              )}
+                              {'sequence' in n && n.sahipEtiketi && (
+                                <>
+                                  {' '}
+                                  <span className="nesne-isareti" title={n.sequence.sahip?.identity ? 'Identity kolonunun sequence’i' : 'Kolona bağlı (OWNED BY)'}>
+                                    {n.sahipEtiketi}
+                                  </span>
+                                </>
+                              )}
+                              {'iliski' in n && (
                                 <span className="tablo-sayisi" aria-hidden="true">
                                   {compactRowCount(n.iliski.reltuples)}
                                 </span>
-                              </button>
-                            </li>
-                          ),
-                        )}
+                              )}
+                            </button>
+                          </li>
+                        ))}
                     </ul>
                   )}
                 </li>

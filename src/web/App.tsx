@@ -10,6 +10,8 @@ import {
 import { asksForSessionPassword, isPasswordRejected } from '../core/baglanti-testi';
 import { buildConnectionUrl } from '../core/baglanti-url';
 import { identSql } from '../core/tamamlama/adlar';
+import { functionCopyName } from '../core/gezgin';
+import type { CatalogFunction } from '../core/katalog';
 import { asksForSshSecret, type HostKeyProblem } from '../core/ssh-tuneli';
 import { HostAnahtariKutusu } from './baglantilar/HostAnahtariKutusu';
 import {
@@ -810,6 +812,12 @@ export function App() {
     showMenu(`${schema}.${sequence} menüsü`, at, [{ label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(name, 'Ad') }]);
   }
 
+  function functionMenu(fonksiyon: CatalogFunction, at: MenuPosition) {
+    showMenu(`${fonksiyon.sema}.${fonksiyon.ad} menüsü`, at, [
+      { label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(functionCopyName(fonksiyon), 'Ad') },
+    ]);
+  }
+
   function folderMenu(folder: Folder, at: MenuPosition) {
     showMenu(`${folder.name} klasör menüsü`, at, [
       { label: 'Yeniden adlandır', icon: <Pencil />, onSelect: () => setFolderDialog({ kind: 'yeniden-adlandir', folder }) },
@@ -925,6 +933,7 @@ export function App() {
               onDatabaseMenu={databaseMenu}
               onTableMenu={tableMenu}
               onSequenceMenu={sequenceMenu}
+              onFunctionMenu={functionMenu}
               onMove={(connection, folderId) => void move(connection, folderId)}
               onImport={() => setImportOpen(true)}
               onNew={() => open({ kind: 'yeni' })}

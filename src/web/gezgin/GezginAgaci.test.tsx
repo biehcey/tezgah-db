@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { RelationKind } from '../../core/katalog';
+import type { CatalogFunction, FunctionKind, RelationKind } from '../../core/katalog';
 import { App } from '../App';
 import { editConnection, editorScript, tabTitle } from '../test/eylemler';
 import { connection, createFakeConnections, emptyCatalog, renderWithApi, type FakeConnections } from '../test/sahte-api';
@@ -183,6 +183,98 @@ describe('Gezgin ağacı: şemalar, tablolar ve arama', () => {
     const schemas = await openSchemas(user);
     await user.click(schemas.getByRole('button', { name: 'raporlar' }));
     expect(await within(panel()).findByText('Bu şemada nesne yok.')).toBeInTheDocument();
+  });
+
+  describe('Fonksiyonlar ve Prosedürler', () => {
+    function withFunctions() {
+      const fake = withCatalog();
+      const fn = (sema: string, ad: string, tur: FunctionKind, argumanlar: string, kimlikArgumanlari = argumanlar): CatalogFunction => ({
+        sema,
+        ad,
+        tur,
+        argumanlar,
+        kimlikArgumanlari,
+        donus: tur === 'p' ? '' : 'integer',
+        kumeDondurur: false,
+        aciklama: null,
+      });
+      const catalog = fake.catalogs.get('b1/app')!;
+      catalog.fonksiyonlar = [
+        fn('pg_catalog', 'lower', 'f', 'text'),
+        fn('public', 'Aylık Özet', 'f', 'yil integer DEFAULT 2026', 'yil integer'),
+        fn('public', 'arsivle', 'p', 'gun integer'),
+        fn('public', 'medyan', 'a', 'numeric'),
+        fn('public', 'topla', 'f', 'a integer, b integer'),
+        fn('public', 'topla', 'f', "a numeric, b numeric DEFAULT '0'::numeric", 'a numeric, b numeric'),
+      ];
+      return fake;
+    }
+
+    async function openFolder(user: ReturnType<typeof userEvent.setup>, folder: RegExp) {
+      const schemas = await openSchemas(user);
+      await user.click(schemas.getByRole('button', { name: 'public' }));
+      await user.click(await within(panel()).findByRole('button', { name: folder }));
+    }
+
+    it('ilişkilerden sonra sayılı Fonksiyonlar ve Prosedürler klasörleri; her aşırı yükleme ad(argümanlar) etiketli, aggregate işaretli', async () => {
+      const { user } = setup(withFunctions());
+      await openFolder(user, /^Fonksiyonlar /);
+      const folders = within(within(panel()).getByRole('list', { name: 'public nesneleri' }));
+      expect(folders.getAllByRole('button', { name: /^\S+ \d+$/ }).map((b) => b.textContent)).toEqual([
+        'Tablolar 4',
+        'Görünümler 1',
+        'Fonksiyonlar 4',
+        'Prosedürler 1',
+      ]);
+      const functions = within(within(panel()).getByRole('list', { name: 'public fonksiyonları' }));
+      expect(functions.getAllByRole('button').map((b) => b.textContent)).toEqual([
+        'Aylık Özet(yil integer DEFAULT 2026)',
+        'medyan(numeric) aggregate',
+        'topla(a integer, b integer)',
+        "topla(a numeric, b numeric DEFAULT '0'::numeric)",
+      ]);
+      // pg_catalog'un fonksiyonu gezgine girmez.
+      expect(within(panel()).queryByRole('button', { name: /^lower/ })).not.toBeInTheDocument();
+      await user.click(within(panel()).getByRole('button', { name: 'Prosedürler 1' }));
+      expect(within(panel()).getByRole('list', { name: 'public prosedürleri' })).toHaveTextContent('arsivle(gun integer)');
+    });
+
+    it('tıklama henüz bir şey açmaz', async () => {
+      const { user } = setup(withFunctions());
+      await openFolder(user, /^Fonksiyonlar /);
+      const before = tabs().length;
+      await user.click(within(panel()).getByRole('button', { name: 'topla(a integer, b integer)' }));
+      expect(tabs()).toHaveLength(before);
+      expect(screen.queryByRole('region', { name: /tablosu$/ })).not.toBeInTheDocument();
+    });
+
+    it('sağ tık: "Adı kopyala" şema.ad(kimlik argümanları) kopyalar; tırnak gerektiren ad tırnaklanır', async () => {
+      const { user } = setup(withFunctions());
+      await openFolder(user, /^Fonksiyonlar /);
+      await user.pointer({ keys: '[MouseRight]', target: within(panel()).getByRole('button', { name: /^topla\(a numeric/ }) });
+      expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Adı kopyala']);
+      await user.click(screen.getByRole('menuitem', { name: 'Adı kopyala' }));
+      expect(await navigator.clipboard.readText()).toBe('public.topla(a numeric, b numeric)');
+      await user.pointer({ keys: '[MouseRight]', target: within(panel()).getByRole('button', { name: /^Aylık Özet/ }) });
+      await user.click(screen.getByRole('menuitem', { name: 'Adı kopyala' }));
+      expect(await navigator.clipboard.readText()).toBe('public."Aylık Özet"(yil integer)');
+    });
+
+    it('arama fonksiyonu adıyla bulur ve klasörünü açar; argüman tiplerinde eşleşmez', async () => {
+      const { user } = setup(withFunctions());
+      const schemas = await openSchemas(user);
+      await user.click(schemas.getByRole('button', { name: 'public' }));
+      await within(panel()).findByRole('button', { name: /^Fonksiyonlar / });
+      const box = screen.getByRole('searchbox', { name: 'Gezginde ara' });
+      await user.type(box, 'public.topl');
+      expect(within(panel()).getByRole('button', { name: /^Fonksiyonlar / })).toHaveAttribute('aria-expanded', 'true');
+      expect(within(panel()).getAllByRole('button', { name: /^topla\(/ })).toHaveLength(2);
+      expect(within(panel()).queryByRole('button', { name: /^Tablolar / })).not.toBeInTheDocument();
+      await user.clear(box);
+      await user.type(box, 'numeric');
+      expect(within(nav()).queryByRole('button', { name: /^topla\(/ })).not.toBeInTheDocument();
+      expect(within(nav()).getByText(/Eşleşme yok/)).toBeInTheDocument();
+    });
   });
 
   it('klavye: ↓ şemadan klasöre ve tablolara iner, → klasörü açar, ← kapatır', async () => {
