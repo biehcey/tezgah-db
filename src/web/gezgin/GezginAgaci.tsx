@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { Folder } from '../../core/ayarlar';
 import { connectionAddress, isProd, type Connection, type DatabaseSelection } from '../../core/baglanti';
-import { compactRowCount, searchTree, type SearchNode, type TreeSearch } from '../../core/gezgin';
+import { searchTree, type SearchNode, type TreeSearch } from '../../core/gezgin';
 import { searchTables } from '../../core/katalog';
 import type { ImportTestState } from '../../core/ice-aktarma/toplu-baglanti-testi';
-import { Circle, Ellipsis, Eye, EyeOff, RefreshCw, Star, Table2, TriangleAlert } from 'lucide-react';
+import { Circle, Ellipsis, Eye, EyeOff, RefreshCw, Star, TriangleAlert } from 'lucide-react';
 import {
   databasePanel,
   isTarget as isTargetOf,
@@ -21,6 +21,8 @@ import { AcKapaOku, DonenIkon, TestIkonu } from '../ortak/ikonlar';
 import { Rozet } from '../ortak/Rozet';
 import type { ConnectionSession } from '../veritabanlari/hedef';
 import { Yukleniyor } from '../ortak/Yukleniyor';
+import { connKey, dbKey, folderKey, hiddenSchemasKey, schemaKey, schemasOf, tableKey } from './anahtarlar';
+import { SemaNesneleri } from './SemaNesneleri';
 
 /** Son içe aktarmanın izleri: bir sonraki içe aktarmaya kadar "yeni" rozeti ve toplu test sonucu. */
 export interface ImportMarks {
@@ -86,16 +88,6 @@ const HEDEF_ISARETI = (
 );
 
 type SchemaState = { kind: 'yukleniyor' } | { kind: 'tamam'; schemas: string[] } | { kind: 'hata'; message: string };
-
-// Düğüm anahtarları: klasör, bağlantı, veritabanı, şema, tablo, gizli şemalar satırı.
-const SEP = '\u0000';
-const folderKey = (id: string) => `k${SEP}${id}`;
-const connKey = (id: string) => `b${SEP}${id}`;
-const dbKey = (id: string, db: string) => `v${SEP}${id}${SEP}${db}`;
-const schemaKey = (id: string, db: string, s: string) => `s${SEP}${id}${SEP}${db}${SEP}${s}`;
-const tableKey = (id: string, db: string, s: string, t: string) => `t${SEP}${id}${SEP}${db}${SEP}${s}${SEP}${t}`;
-const hiddenSchemasKey = (id: string, db: string) => `g${SEP}${id}${SEP}${db}`;
-const schemasOf = (id: string, db: string) => `${id}${SEP}${db}`;
 
 /**
  * Kenar çubuğundaki gezgin: tek ağaç, klasör › bağlantı › veritabanı › şema › tablo; üstte tek
@@ -536,44 +528,6 @@ function VeritabaniDugumleri({
     if (opening) props.onCatalog({ connectionId: connection.id, database });
   }
 
-  /** Şemanın tabloları, katalogdan; tahmini satır sayısıyla. */
-  const tables = (database: string, schema: string) => {
-    const entry = catalogs[catalogKey({ connectionId: connection.id, database })];
-    const all = entry?.katalog ? searchTables(entry.katalog, [schema], '') : [];
-    const found = unfiltered(schemaKey(connection.id, database, schema)) ? all : all.filter((r) => shown(tableKey(connection.id, database, schema, r.ad)));
-    return (
-      <>
-        {entry?.durum === 'hata' && <p className="uyari-metni kucuk agac-notu">Tablolar okunamadı: {entry.hata}</p>}
-        {!entry?.katalog && entry?.durum !== 'hata' && <p className="soluk kucuk agac-notu"><Yukleniyor>Tablolar yükleniyor…</Yukleniyor></p>}
-        {entry?.katalog && all.length === 0 && <p className="soluk kucuk agac-notu">Bu şemada tablo yok.</p>}
-        <ul aria-label={`${schema} tabloları`} className="agac-tablolari">
-          {found.map((r) => (
-            <li key={r.ad}>
-              <button
-                type="button"
-                className="tablo-adi"
-                title={`${schema}.${r.ad}`}
-                onClick={() => props.onOpenTable(connection, database, schema, r.ad)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  props.onTableMenu(connection, database, schema, r.ad, { x: e.clientX, y: e.clientY });
-                }}
-              >
-                <span className="tablo-ikonu" aria-hidden="true">
-                  <Table2 />
-                </span>
-                {r.ad}
-                <span className="tablo-sayisi" aria-hidden="true">
-                  {compactRowCount(r.reltuples)}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </>
-    );
-  };
-
   const schemaList = (entry: DatabaseSelection) => {
     const state = schemas[schemasOf(connection.id, entry.database)];
     if (!state || state.kind === 'yukleniyor') return <p className="soluk kucuk agac-notu"><Yukleniyor>Şemalar yükleniyor…</Yukleniyor></p>;
@@ -617,7 +571,18 @@ function VeritabaniDugumleri({
                   </button>
                   {visibility(schema, true)}
                 </div>
-                {expanded && tables(entry.database, schema)}
+                {expanded && (
+                  <SemaNesneleri
+                    connection={connection}
+                    database={entry.database}
+                    schema={schema}
+                    entry={catalogs[catalogKey({ connectionId: connection.id, database: entry.database })]}
+                    shown={shown}
+                    unfiltered={unfiltered}
+                    onOpenTable={props.onOpenTable}
+                    onTableMenu={props.onTableMenu}
+                  />
+                )}
               </li>
             );
           })}
