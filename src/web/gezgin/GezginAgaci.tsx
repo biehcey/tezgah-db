@@ -51,6 +51,7 @@ interface Props {
   onDatabaseMenu: (connection: Connection, database: string, at: MenuPosition) => void;
   /** `kind`: ilişkinin türü (menüde türe göre öğeler, ör. view'da "DDL'i göster"). */
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
+  onSequenceMenu: (connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) => void;
   /** Sürükle-bırakla klasör değişimi; `null` Klasörsüz. */
   onMove: (connection: Connection, folderId: string | null) => void;
   /** Boş listedeki düğmeler. */
@@ -586,6 +587,7 @@ function VeritabaniDugumleri({
                     toggle={toggle}
                     onOpenTable={props.onOpenTable}
                     onTableMenu={props.onTableMenu}
+                    onSequenceMenu={props.onSequenceMenu}
                   />
                 )}
               </li>

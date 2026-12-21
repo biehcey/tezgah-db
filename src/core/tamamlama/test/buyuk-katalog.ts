@@ -49,5 +49,6 @@ export function buyukKatalog(): Catalog {
     kullaniciTipleri: [],
     fonksiyonlar,
     fkler,
+    sequenceler: [],
   };
 }

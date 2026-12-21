@@ -52,6 +52,22 @@ export interface CatalogFunction {
   aciklama: string | null;
 }
 
+/** Sequence'in bağlı olduğu kolon (`pg_depend`, `deptype` `a`: serial / `OWNED BY`, `i`: identity). */
+export interface CatalogSequenceOwner {
+  /** Sequence'le aynı şemadaki tablo. */
+  tablo: string;
+  kolon: string;
+  identity: boolean;
+}
+
+/** `pg_class.relkind = 'S'`. */
+export interface CatalogSequence {
+  sema: string;
+  ad: string;
+  /** Kolona bağlı değilse `null`. */
+  sahip: CatalogSequenceOwner | null;
+}
+
 /** `GET …/katalog` yanıtı. */
 export interface Catalog {
   /** `(current_schemas(false))[1]`: `search_path`'in ilk (var olan) şeması; yoksa `null`. */
@@ -71,6 +87,8 @@ export interface Catalog {
   fonksiyonlar: CatalogFunction[];
   /** İki ucu da görünür şemalarda olan FK'ler; kaynak şema, ilişki, FK adı sırasıyla. */
   fkler: CatalogForeignKey[];
+  /** Görünür şemalardaki sequence'ler; şema, ad sırasıyla. */
+  sequenceler: CatalogSequence[];
 }
 
 /** FK'nin bir ucu; `kolonlar` FK sırasıyla, öbür ucun `kolonlar`'ıyla eşleşik. */
@@ -141,6 +159,8 @@ export interface CatalogRows {
   fonksiyonlar: readonly Record<string, string | null>[];
   /** FK kolon çifti başına bir satır (`sira`: FK içindeki 1 tabanlı sıra). */
   fkler: readonly Record<string, string | null>[];
+  /** Sequence başına bir satır; sahipsizde `sahip_tablo`/`sahip_kolon` `null`. Verilmezse boş. */
+  sequenceler?: readonly Record<string, string | null>[];
 }
 
 /** Postgres'in `bool` metni (`t` ya da `::text` ile `true`). */
@@ -153,7 +173,7 @@ export const iliskiAnahtari = (sema: string, ad: string) => `${sema}\u0000${ad}`
  * Sorgu satırlarından katalog: kolon satırları ilişkilerine toplanır, PK kolonları indeks sırasına
  * dizilir. Tanınmayan `relkind` atlanır.
  */
-export function buildCatalog({ semalar, defaultSchema, iliskiler, tipler, fonksiyonlar, fkler }: CatalogRows): Catalog {
+export function buildCatalog({ semalar, defaultSchema, iliskiler, tipler, fonksiyonlar, fkler, sequenceler = [] }: CatalogRows): Catalog {
   const relations = new Map<string, CatalogRelation & { pkSira: { ad: string; sira: number }[] }>();
   for (const row of iliskiler) {
     const tur = row.tur as RelationKind;
@@ -194,7 +214,19 @@ export function buildCatalog({ semalar, defaultSchema, iliskiler, tipler, fonksi
     kullaniciTipleri: userTypes.sort(compare),
     fonksiyonlar: buildFunctions(fonksiyonlar),
     fkler: buildForeignKeys(fkler),
+    sequenceler: buildSequences(sequenceler),
   };
+}
+
+/** Sequence satırları; şemasız ya da adsız satır atlanır, tablosu ya da kolonu eksik sahip yok sayılır. */
+function buildSequences(rows: NonNullable<CatalogRows['sequenceler']>): CatalogSequence[] {
+  const list: CatalogSequence[] = [];
+  for (const row of rows) {
+    if (row.sema == null || row.ad == null) continue;
+    const sahip = row.sahip_tablo != null && row.sahip_kolon != null ? { tablo: row.sahip_tablo, kolon: row.sahip_kolon, identity: pgBool(row.identity) } : null;
+    list.push({ sema: row.sema, ad: row.ad, sahip });
+  }
+  return list.sort((a, b) => compare(a.sema, b.sema) || compare(a.ad, b.ad));
 }
 
 /** Fonksiyon satırları; tanınmayan `prokind` ya da adsız satır atlanır. Aşırı yüklemeler okunduğu sırada kalır. */

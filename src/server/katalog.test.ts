@@ -37,6 +37,8 @@ beforeEach(async () => {
   ];
   fake.resultFor = (sql) => {
     if (sql.includes('pg_catalog.pg_constraint')) return result(FK_COLUMNS, fkRows);
+    // Sequence sorgusu da `pg_attribute` içerir: ondan önce.
+    if (sql.includes('pg_catalog.pg_depend')) return result(['sema', 'ad', 'sahip_tablo', 'sahip_kolon', 'identity'], []);
     if (sql.includes('pg_catalog.pg_attribute')) return result(RELATION_COLUMNS, relationRows);
     // Fonksiyon sorgusu `pg_type` ve `pg_namespace` de içerir: onlardan önce.
     if (sql.includes('pg_catalog.pg_proc')) return result(['sema', 'ad', 'tur', 'argumanlar', 'donus', 'kume', 'aciklama'], []);
@@ -61,7 +63,8 @@ afterEach(async () => {
 const createConnection = () => addFakeConnection(t, fake.port);
 
 const catalogUrl = (id: string, database = 'postgres') => `/api/baglantilar/${id}/veritabanlari/${database}/katalog`;
-const catalogQueries = () => fake.queries.filter((q) => q.includes('pg_catalog.pg_attribute') && !q.includes('pg_catalog.pg_constraint'));
+const catalogQueries = () =>
+  fake.queries.filter((q) => q.includes('pg_catalog.pg_attribute') && !q.includes('pg_catalog.pg_constraint') && !q.includes('pg_catalog.pg_depend'));
 const fkQuery = () => fake.queries.find((q) => q.includes('pg_catalog.pg_constraint'));
 
 const tab = (): Promise<TestSocket> => t.socket();
@@ -110,6 +113,7 @@ describe('Katalog önbelleği: içerik', () => {
           hedef: { sema: 'public', ad: 'users', kolonlar: ['id'] },
         },
       ],
+      sequenceler: [],
     });
   });
 

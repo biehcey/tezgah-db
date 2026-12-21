@@ -3,7 +3,7 @@
  * kutusunun neyi gösterip neyi açtığı, şemanın altındaki nesne klasörleri ve tablo satırındaki
  * tahmini satır sayısı.
  */
-import { searchTables, type Catalog, type CatalogRelation, type RelationKind } from './katalog';
+import { searchTables, type Catalog, type CatalogRelation, type CatalogSequence, type RelationKind } from './katalog';
 
 /** Aramaya giren düğüm: yalnızca bilinen (yüklenmiş) çocuklarıyla. Arama hiçbir şey yüklemez. */
 export interface SearchNode {
@@ -55,17 +55,28 @@ export function searchTree(nodes: readonly SearchNode[], query: string): TreeSea
 // --- Şema nesnelerinin klasörleri ---
 
 /** Şemanın altındaki klasör türleri, gösterim sırasıyla. */
-export type SchemaFolderKind = 'tablolar' | 'gorunumler' | 'matviewler';
+export type SchemaFolderKind = 'tablolar' | 'gorunumler' | 'matviewler' | 'sequenceler';
 
 /** Tablolar klasöründeki sıradan olmayan tablonun işareti: bölümlü (`p`) ya da foreign (`f`). */
 export type ObjectMark = 'bolumlu' | 'foreign';
 
-/** Klasördeki bir Şema nesnesi (şimdilik yalnızca ilişkiler). */
-export interface SchemaObject {
+/** İlişki klasörlerindeki (Tablolar, Görünümler, Materialized view'lar) Şema nesnesi. */
+export interface RelationObject {
   ad: string;
   isaret: ObjectMark | null;
   iliski: CatalogRelation;
 }
+
+/** Sequence'ler klasöründeki Şema nesnesi. */
+export interface SequenceObject {
+  ad: string;
+  /** Bağlı olduğu kolon, `tablo.kolon`; bağlı değilse `null`. */
+  sahipEtiketi: string | null;
+  sequence: CatalogSequence;
+}
+
+/** Klasördeki bir Şema nesnesi; türü klasörün türünden ya da alanlarından (`'iliski' in n`) anlaşılır. */
+export type SchemaObject = RelationObject | SequenceObject;
 
 export interface SchemaFolder {
   tur: SchemaFolderKind;
@@ -86,10 +97,15 @@ const MARKS: Partial<Record<RelationKind, ObjectMark>> = { p: 'bolumlu', f: 'for
 /** Şemanın katalogdaki nesnelerinden sıralı klasörler; boş klasör yok. */
 export function schemaFolders(catalog: Catalog, schema: string): SchemaFolder[] {
   const relations = searchTables(catalog, [schema], '');
-  return RELATION_FOLDERS.flatMap(({ tur, baslik, kinds }) => {
+  const folders: SchemaFolder[] = RELATION_FOLDERS.flatMap(({ tur, baslik, kinds }) => {
     const nesneler = relations.filter((r) => kinds.includes(r.tur)).map((r) => ({ ad: r.ad, isaret: MARKS[r.tur] ?? null, iliski: r }));
     return nesneler.length === 0 ? [] : [{ tur, baslik, sayi: nesneler.length, nesneler }];
   });
+  const sequences: SequenceObject[] = catalog.sequenceler
+    .filter((s) => s.sema === schema)
+    .map((s) => ({ ad: s.ad, sahipEtiketi: s.sahip ? `${s.sahip.tablo}.${s.sahip.kolon}` : null, sequence: s }));
+  if (sequences.length > 0) folders.push({ tur: 'sequenceler', baslik: "Sequence'ler", sayi: sequences.length, nesneler: sequences });
+  return folders;
 }
 
 /** Klasör ağacının düğüm anahtarları; arayüz kendi anahtar şemasını verir. */

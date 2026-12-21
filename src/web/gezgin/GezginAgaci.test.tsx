@@ -118,6 +118,10 @@ describe('Gezgin ağacı: şemalar, tablolar ve arama', () => {
           rel('public', 'uzak', -1, 'f'),
           rel('raporlar', 'aylik', 40),
         ],
+        sequenceler: [
+          { sema: 'raporlar', ad: 'aylik_id_seq', sahip: { tablo: 'aylik', kolon: 'id', identity: true } },
+          { sema: 'raporlar', ad: 'Rapor No', sahip: null },
+        ],
       }),
     );
     return fake;
@@ -230,6 +234,44 @@ describe('Gezgin ağacı: şemalar, tablolar ve arama', () => {
     await user.pointer({ keys: '[MouseRight]', target: tables.getByRole('button', { name: 'musteri' }) });
     await user.click(screen.getByRole('menuitem', { name: 'Aç' }));
     expect(await screen.findByRole('region', { name: 'public.musteri tablosu' })).toBeInTheDocument();
+  });
+
+  it("Sequence'ler klasörü: kolona bağlı olanın yanında soluk tablo.kolon; tıklama bir şey açmaz", async () => {
+    const { user } = setup(withCatalog());
+    const schemas = await openSchemas(user);
+    await user.click(schemas.getByRole('button', { name: 'raporlar' }));
+    const folders = within(await within(panel()).findByRole('list', { name: 'raporlar nesneleri' }));
+    expect(folders.getAllByRole('button').map((b) => b.textContent)).toEqual(['Tablolar 1', "Sequence'ler 2"]);
+    await user.click(folders.getByRole('button', { name: "Sequence'ler 2" }));
+    const sequences = within(within(panel()).getByRole('list', { name: "raporlar sequence'leri" }));
+    expect(sequences.getAllByRole('button').map((b) => b.textContent)).toEqual(['aylik_id_seq aylik.id', 'Rapor No']);
+    const before = tabs().length;
+    await user.click(sequences.getByRole('button', { name: 'Rapor No' }));
+    expect(tabs()).toHaveLength(before);
+    expect(screen.queryByRole('region', { name: /tablosu$/ })).not.toBeInTheDocument();
+  });
+
+  it('sequence’e sağ tık: "Adı kopyala" nitelikli adı kopyalar', async () => {
+    const { user } = setup(withCatalog());
+    const schemas = await openSchemas(user);
+    await user.click(schemas.getByRole('button', { name: 'raporlar' }));
+    await user.click(await within(panel()).findByRole('button', { name: "Sequence'ler 2" }));
+    await user.pointer({ keys: '[MouseRight]', target: within(panel()).getByRole('button', { name: 'Rapor No' }) });
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Adı kopyala']);
+    await user.click(screen.getByRole('menuitem', { name: 'Adı kopyala' }));
+    expect(await navigator.clipboard.readText()).toBe('raporlar."Rapor No"');
+  });
+
+  it('arama sequence’i bulur, klasörünü ve şemasını açar', async () => {
+    const { user } = setup(withCatalog());
+    const schemas = await openSchemas(user);
+    await user.click(schemas.getByRole('button', { name: 'raporlar' }));
+    await within(panel()).findByRole('button', { name: /^Tablolar / });
+    await user.click(schemas.getByRole('button', { name: 'raporlar' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Gezginde ara' }), 'raporlar.aylik_id');
+    expect(within(panel()).getByRole('button', { name: /^Sequence'ler / })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(panel()).getByRole('button', { name: 'aylik_id_seq aylik.id' })).toBeInTheDocument();
+    expect(within(panel()).queryByRole('button', { name: /^Tablolar / })).not.toBeInTheDocument();
   });
 
   it('arama eşleşen tablonun yolunu açar, diğerlerini gizler; bağlantı adıyla da eşleşir; Esc temizler', async () => {
