@@ -3,6 +3,7 @@ import type { Folder } from '../../core/ayarlar';
 import { connectionAddress, isProd, type Connection, type DatabaseSelection } from '../../core/baglanti';
 import { folderSearchNodes, schemaFolders, searchTree, type SearchNode, type TreeSearch } from '../../core/gezgin';
 import type { ImportTestState } from '../../core/ice-aktarma/toplu-baglanti-testi';
+import type { RelationKind } from '../../core/katalog';
 import { Circle, Ellipsis, Eye, EyeOff, RefreshCw, Star, TriangleAlert } from 'lucide-react';
 import {
   databasePanel,
@@ -48,7 +49,8 @@ interface Props {
   onFolderMenu: (folder: Folder, at: MenuPosition) => void;
   /** Veritabanı ve tablo satırına sağ tık (Yeni konsol, Hedef yap…). */
   onDatabaseMenu: (connection: Connection, database: string, at: MenuPosition) => void;
-  onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition) => void;
+  /** `kind`: ilişkinin türü (menüde türe göre öğeler, ör. view'da "DDL'i göster"). */
+  onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
   /** Tablonun altındaki index ya da trigger satırına sağ tık. */
   onChildMenu: (connection: Connection, database: string, child: SchemaChildRef, at: MenuPosition) => void;
   /** Sürükle-bırakla klasör değişimi; `null` Klasörsüz. */
@@ -311,6 +313,14 @@ export function GezginAgaci(props: Props) {
    * da sonraki satırın ana düğmesine geçer. Satırın ikincil düğmeleri (⭐, göz, ⋯) atlanır.
    */
   const onRowKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // Bağlam menüsü tuşu / Shift+F10: satırın sağ tık menüsü, satırın sol altında.
+    if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && (e.target as HTMLElement).matches(AGAC_SATIRI)) {
+      e.preventDefault();
+      const row = e.target as HTMLElement;
+      const rect = row.getBoundingClientRect();
+      row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: rect.left, clientY: rect.bottom }));
+      return;
+    }
     if (e.altKey || e.ctrlKey || e.metaKey || !['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
     const from = e.target as HTMLElement;
     const inSearch = from.matches('.gezgin-arama input');

@@ -11,7 +11,7 @@ import {
   type SchemaFolderKind,
   type SchemaObject,
 } from '../../core/gezgin';
-import type { IndexConstraint } from '../../core/katalog';
+import type { IndexConstraint, RelationKind } from '../../core/katalog';
 import type { CatalogEntry } from '../katalog/kataloglar';
 import type { MenuPosition } from '../ortak/Menu';
 import { AcKapaOku } from '../ortak/ikonlar';
@@ -40,7 +40,7 @@ interface Props {
   isOpen: (key: string) => boolean;
   toggle: (key: string, next?: boolean) => void;
   onOpenTable: (connection: Connection, database: string, schema: string, table: string) => void;
-  onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition) => void;
+  onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
   /** Index ya da trigger satırına sağ tık (Adı kopyala). */
   onChildMenu: (connection: Connection, database: string, child: SchemaChildRef, at: MenuPosition) => void;
 }
@@ -128,6 +128,7 @@ export function SemaNesneleri(props: Props) {
                     title={i.ad}
                     onContextMenu={(e) => {
                       e.preventDefault();
+                      e.currentTarget.focus();
                       props.onChildMenu(connection, database, { sema: schema, iliski: n.ad, tur: c.tur, ad: i.ad }, { x: e.clientX, y: e.clientY });
                     }}
                   >
@@ -165,7 +166,9 @@ export function SemaNesneleri(props: Props) {
           onKeyDown={n.cocuklar ? arrowToggle((next) => toggle(key, next)) : undefined}
           onContextMenu={(e) => {
             e.preventDefault();
-            props.onTableMenu(connection, database, schema, n.ad, { x: e.clientX, y: e.clientY });
+            // Menüden açılan pencere kapanınca odak bu satıra döner.
+            e.currentTarget.focus();
+            props.onTableMenu(connection, database, schema, n.ad, { x: e.clientX, y: e.clientY }, n.iliski.tur);
           }}
         >
           <span className="tablo-ikonu" aria-hidden="true">

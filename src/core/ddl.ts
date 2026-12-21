@@ -1,0 +1,94 @@
+/**
+ * DDL görünümünün metni: sunucunun katalogdan okuduğu satırlardan (Postgres'in `pg_get_*def`
+ * çıktıları dahil) `;` ile biten ifadeler kurulur. Adlar şema nitelikli ve gerekiyorsa tırnaklıdır.
+ * Her `tur` için bir okuyucu (sunucu, `src/server/ddl.ts`) ve bir üretici (burada) vardır; yeni tür
+ * ikisini ekler. Sahiplik, yetkiler ve policy'ler yazılmaz.
+ */
+import type { SearchParams } from './gecmis-filtresi';
+import { sqlLiteral } from './grid/sql';
+import { identSql } from './tamamlama/adlar';
+
+export const DDL_TURLERI = ['tablo', 'gorunum', 'matview', 'fonksiyon', 'prosedur', 'aggregate', 'sequence', 'index', 'trigger'] as const;
+export type DdlTuru = (typeof DDL_TURLERI)[number];
+
+/** Aşırı yüklemeyi seçen kimlik argümanlarını isteyen türler. */
+const ARGUMANLI: readonly DdlTuru[] = ['fonksiyon', 'prosedur', 'aggregate'];
+/** Ait olduğu tablonun adını isteyen türler. */
+const TABLOLU: readonly DdlTuru[] = ['index', 'trigger'];
+
+/** `GET …/ddl` isteği: nesne adlarla (ham, tırnaksız) seçilir. */
+export interface DdlIstegi {
+  tur: DdlTuru;
+  sema: string;
+  ad: string;
+  /** Fonksiyon, prosedür, aggregate: `pg_get_function_identity_arguments` metni (boş olabilir). */
+  argumanlar?: string;
+  /** Index ve trigger: ait olduğu ilişkinin adı (aynı şemada). */
+  tablo?: string;
+}
+
+export interface DdlYaniti {
+  ddl: string;
+}
+
+/** `404` gövdesinin `hata` değeri: nesne katalogda yok (gezgin eski bir katalogdan geliyor). */
+export const NESNE_YOK = 'nesne-yok';
+
+/** Sorgu parametrelerinden istek; eksik ya da geçersiz parametrede `null` (`400`). */
+export function parseDdlRequest(params: SearchParams): DdlIstegi | null {
+  const tur = params.get('tur');
+  const sema = params.get('sema');
+  const ad = params.get('ad');
+  if (!tur || !(DDL_TURLERI as readonly string[]).includes(tur) || !sema || !ad) return null;
+  const istek: DdlIstegi = { tur: tur as DdlTuru, sema, ad };
+  if (ARGUMANLI.includes(istek.tur)) {
+    const argumanlar = params.get('argumanlar');
+    if (argumanlar === null) return null;
+    istek.argumanlar = argumanlar;
+  }
+  if (TABLOLU.includes(istek.tur)) {
+    const tablo = params.get('tablo');
+    if (!tablo) return null;
+    istek.tablo = tablo;
+  }
+  return istek;
+}
+
+/** İsteğin URL parametreleri (`new URLSearchParams(...)` için). */
+export function ddlSearchParams(istek: DdlIstegi): Record<string, string> {
+  const params: Record<string, string> = { tur: istek.tur, sema: istek.sema, ad: istek.ad };
+  if (istek.argumanlar !== undefined) params.argumanlar = istek.argumanlar;
+  if (istek.tablo !== undefined) params.tablo = istek.tablo;
+  return params;
+}
+
+/** `şema.ad`, parçaları gerekiyorsa tırnaklı. */
+export const nitelikliAd = (sema: string, ad: string) => `${identSql(sema)}.${identSql(ad)}`;
+
+/** Sondaki boşluk ve `;` atılmış, tek `;` ile biten ifade. */
+const ifade = (metin: string) => `${metin.trimEnd().replace(/;+$/, '').trimEnd()};`;
+
+/** `COMMENT ON <nesne> <ad> IS '…';`; açıklama yoksa `null`. */
+const aciklamaIfadesi = (nesne: string, ad: string, aciklama: string | null) =>
+  aciklama === null ? null : `COMMENT ON ${nesne} ${ad} IS ${sqlLiteral(aciklama)};`;
+
+/** İfadeler boş satırla ayrılır; metin satır sonuyla biter. */
+const birlestir = (ifadeler: (string | null)[]) => `${ifadeler.filter((s) => s !== null).join('\n\n')}\n`;
+
+/** View ve materialized view: `pg_get_viewdef(oid, true)` ve `obj_description`. */
+export interface ViewSatiri {
+  sema: string;
+  ad: string;
+  tanim: string;
+  aciklama: string | null;
+}
+
+export function viewDdl({ sema, ad, tanim, aciklama }: ViewSatiri): string {
+  const nitelikli = nitelikliAd(sema, ad);
+  return birlestir([ifade(`CREATE OR REPLACE VIEW ${nitelikli} AS\n${tanim}`), aciklamaIfadesi('VIEW', nitelikli, aciklama)]);
+}
+
+export function matviewDdl({ sema, ad, tanim, aciklama }: ViewSatiri): string {
+  const nitelikli = nitelikliAd(sema, ad);
+  return birlestir([ifade(`CREATE MATERIALIZED VIEW ${nitelikli} AS\n${tanim}`), aciklamaIfadesi('MATERIALIZED VIEW', nitelikli, aciklama)]);
+}

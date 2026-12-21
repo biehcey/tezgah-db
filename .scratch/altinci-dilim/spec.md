@@ -67,7 +67,7 @@ Bir nesnenin tanımını görmek istediğimde (bir view'ın sorgusu, bir fonksiy
 28. Kullanıcı olarak, PK ya da unique index'in DDL'ini `ALTER TABLE … ADD CONSTRAINT` biçiminde görmek istiyorum, böylece onun nasıl oluşturulduğunu doğru okurum.
 29. Kullanıcı olarak, DDL'deki adların şema nitelikli olmasını istiyorum, böylece metni başka bir `search_path` ile çalıştırırsam yanlış nesneye dokunmaz.
 30. Kullanıcı olarak, DDL görünümünün salt okunur olmasını istiyorum, böylece tanımı inceleyen bir pencerede yanlışlıkla bir şey değiştirip çalıştırmam.
-31. Kullanıcı olarak, "Kopyala" ile metni panoya almak ve durum çubuğunda kısa bir geri bildirim görmek istiyorum, böylece bir issue'ya ya da migration dosyasına yapıştırırım.
+31. Kullanıcı olarak, "Kopyala" ile metni panoya almak ve kısa bir geri bildirim (bildirim balonu) görmek istiyorum, böylece bir issue'ya ya da migration dosyasına yapıştırırım.
 32. Kullanıcı olarak, "Yeni konsolda aç" ile metni nesnenin hedefinde yeni bir konsol sekmesinde açmak istiyorum, böylece bilinçli olarak düzenlemeye geçerim; aktif sekmenin hedefi değişmez.
 33. `prod` kullanıcısı olarak, DDL görünümünün başlığında hedefi ve ortam rozetini görmek istiyorum, böylece hangi ortamın tanımına baktığımı karıştırmam.
 34. `prod` kullanıcısı olarak, DDL'i görmenin Yazma kilidiyle hiçbir ilgisi olmamasını istiyorum, böylece salt okunur prod'da da tanımları inceleyebilirim.
@@ -125,7 +125,8 @@ Bir nesnenin tanımını görmek istediğimde (bir view'ın sorgusu, bir fonksiy
 - Yeni uç nokta: `GET /api/baglantilar/:id/veritabanlari/:db/ddl?tur=…&sema=…&ad=…` ve türe göre ek parametre (`fonksiyon`/`prosedur`/`aggregate` için `argumanlar`: kimlik argümanları; `index`/`trigger` için `tablo`). `tur` değerleri: `tablo`, `gorunum`, `matview`, `fonksiyon`, `prosedur`, `aggregate`, `sequence`, `index`, `trigger`.
   - Başarı: `200 { ddl: string }`.
   - Nesne yok: `404 { hata: 'nesne-yok' }`.
-  - Geçersiz parametre: `400`. Postgres hatası (yetki vb.): mevcut hata yanıtı biçimiyle, mesaj Postgres'ten.
+  - Geçersiz parametre ve henüz okuyucusu olmayan tür: `400`. Postgres hatası (yetki vb.): katalog ucuyla aynı hedef hatası biçimiyle (`502`, `kod`, `hata: 'DDL okunamadı: <Postgres mesajı>'`).
+  - Tür başına bir okuyucu (`src/server/ddl.ts`, `READERS`) ve core'da bir üretici (`src/core/ddl.ts`); yeni tür ikisini ekler. İstek ayrıştırma (`parseDdlRequest`) ve URL parametreleri (`ddlSearchParams`) core'dadır.
 - Uç nokta erişim anahtarı ister, hedefin mevcut havuzundan kısa ömürlü bir client alır (Açık oturum sayılmaz), salt okuma sorguları çalıştırır ve DDL'den önce o client'ta `search_path`'i boşaltır (transaction içinde `SET LOCAL`), böylece `pg_get_*def` çıktısındaki bütün adlar şema nitelikli gelir. Nesne adları ve argümanlar sorguya bind parametresi olarak gider; nesne `regclass`/`regprocedure` dönüşümüyle değil katalog tablolarında adla aranır (bulunamaması 404'e çevrilir, sözdizimi hatasına değil).
 - Bağlantı kurulmamış hedefte uç nokta bugünkü katalog uç noktasıyla aynı şifre/bağlanma davranışını gösterir; yalnızca kullanıcının eylemiyle çağrılır.
 
@@ -135,7 +136,8 @@ Bir nesnenin tanımını görmek istediğimde (bir view'ın sorgusu, bir fonksiy
 - Tıklama: tablo/view/matview → mevcut "Tablo sekmesinde aç"; diğerleri → DDL görünümü. Sağ tık: mevcut menü bileşeniyle tür başına menü; "Adı kopyala" nitelikli adı (`identSql`), fonksiyonda `şema.ad(kimlik argümanları)` kopyalar; trigger şemaya değil tablosuna ait olduğundan (`… ON tablo`) trigger'da yalnızca adı.
 - Genişleyen tablo/view satırında açma oku satırın sol boşluğunda ayrı bir düğmedir (`<ad> içeriği`, `aria-expanded`; sekme sırasında yok); satırın ←/→'ı da açıp kapatır, ↑/↓ satırlar ve çocuk klasörler arasında gezer.
 - DDL görünümü mevcut diyalog bileşeniyle (`showModal`, odak tuzağı, Esc) açılan bir pencere; içinde salt okunur CodeMirror (mevcut SQL renklendirmesi ve tema; `EditorState.readOnly`). Durumları: yükleniyor, metin, hata, nesne yok. "Katalogu yenile" mevcut katalog yenileme çağrısını kullanır ve pencereyi kapatmaz; yenileme bitince nesne yine yoksa uyarı kalır.
-- "Yeni konsolda aç" mevcut yeni konsol akışını DDL metniyle ve nesnenin hedefiyle çağırır; "Kopyala" mevcut panoya kopyalama ve durum çubuğu geri bildirimini kullanır.
+- "Yeni konsolda aç" mevcut yeni konsol akışını DDL metniyle ve nesnenin hedefiyle çağırır ve pencereyi kapatır; "Kopyala" panoya yazar ve mevcut bildirim balonuyla ("DDL kopyalandı.") geri bildirim verir (metin uzun olabileceği için bildirimde yazılmaz). "Katalogu yenile" bitince DDL metni yeniden istenir. Okuma hedef şifre isterse mevcut şifre penceresi açılır, şifre verilince yeniden denenir.
+- Gezgin satırında bağlam menüsü tuşu / Shift+F10, satırın sol altında o satırın sağ tık menüsünü açar (bütün ağaç satırlarında). Menü sağ tıkla açılınca satır odaklanır; menüden açılan DDL görünümü kapanınca odak o satıra döner.
 
 ## Testing Decisions
 

@@ -14,6 +14,7 @@ import type {
 } from '../../core/baglanti';
 import type { ConnectionTestRequest, ConnectionTestResponse } from '../../core/baglanti-testi';
 import type { Catalog } from '../../core/katalog';
+import { ddlSearchParams, type DdlIstegi, type DdlYaniti } from '../../core/ddl';
 import type { VolatilityResponse } from '../../core/kolon-ekle';
 import { historySearchParams, type HistoryPage, type HistoryQuery } from '../../core/gecmis-filtresi';
 import type { SavedTabs } from '../../core/konsol-sekmeleri';
@@ -65,6 +66,11 @@ export interface ApiClient {
   getCatalog(id: string, database: string): Promise<Catalog>;
   /** "↻": hedefin katalogunu sunucuda yeniden okur. */
   refreshCatalog(id: string, database: string): Promise<Catalog>;
+  /**
+   * DDL görünümünün metni: kısa süreli client, salt okunur; hedefe bağlanır. Nesne yoksa `404`
+   * (`hata: 'nesne-yok'`), Postgres hatası `502`.
+   */
+  readDdl(id: string, database: string, istek: DdlIstegi): Promise<DdlYaniti>;
   /**
    * Tablo sekmesinin bir sayfası: kısa, salt okunur, ayrı bir sorgu. Kolonlar ve PK sunucunun
    * katalogundan (yoksa okunur). Postgres hatası 400 (`sqlstate`, `konum`) olarak gelir.
@@ -191,6 +197,7 @@ export function createHttpApiClient(): ApiClient {
     updateDatabaseSelection: (id, selection) => send('PUT', `${connectionUrl(id)}/veritabani-secimi`, selection),
     getCatalog: (id, database) => request(catalogUrl(id, database)),
     refreshCatalog: (id, database) => send('POST', `${catalogUrl(id, database)}/yenile`),
+    readDdl: (id, database, istek) => request(`${connectionUrl(id)}/veritabanlari/${encodeURIComponent(database)}/ddl?${new URLSearchParams(ddlSearchParams(istek))}`),
     readTablePage: (id, database, body) => send('POST', `${connectionUrl(id)}/veritabanlari/${encodeURIComponent(database)}/tablo-sayfasi`, body),
     functionVolatility: (id, database, fonksiyonlar) =>
       send('POST', `${connectionUrl(id)}/veritabanlari/${encodeURIComponent(database)}/fonksiyon-oynakligi`, { fonksiyonlar }),
