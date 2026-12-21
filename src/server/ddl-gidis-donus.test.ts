@@ -64,6 +64,7 @@ describePg('DDL ucu: tam fixture gidiş-dönüşü (gerçek Postgres)', () => {
     await q(`CREATE TABLE ${S}.satis (tarih date NOT NULL, tutar numeric, CONSTRAINT satis_pkey PRIMARY KEY (tarih)) PARTITION BY RANGE (tarih)`);
     await q(`CREATE TABLE ${S}.satis_2026 PARTITION OF ${S}.satis FOR VALUES FROM ('2026-01-01') TO ('2027-01-01')`);
     await q(`CREATE TABLE ${S}.satis_diger PARTITION OF ${S}.satis DEFAULT`);
+    await q(`CREATE INDEX satis_tutar ON ${S}.satis (tutar)`);
     // View ve INSTEAD OF trigger'ı; materialized view ve index'i.
     await q(`CREATE VIEW ${S}.ozet AS SELECT id, musteri, tutar FROM ${S}."Sipariş"`);
     await q(`COMMENT ON VIEW ${S}.ozet IS 'Özet'`);
@@ -118,6 +119,7 @@ describePg('DDL ucu: tam fixture gidiş-dönüşü (gerçek Postgres)', () => {
     { tur: 'index', sema: SEMA, ad: 'siparis_pkey', tablo: 'Sipariş', calistirma: false },
     { tur: 'index', sema: SEMA, ad: 'siparis_adet', tablo: 'Sipariş' },
     { tur: 'index', sema: SEMA, ad: 'donem_cakismaz', tablo: 'Sipariş', calistirma: false },
+    { tur: 'index', sema: SEMA, ad: 'satis_tutar', tablo: 'satis' },
     { tur: 'trigger', sema: SEMA, ad: 'denetim', tablo: 'Sipariş' },
     { tur: 'gorunum', sema: SEMA, ad: 'ozet' },
     { tur: 'trigger', sema: SEMA, ad: 'yaz', tablo: 'ozet' },
@@ -146,6 +148,11 @@ describePg('DDL ucu: tam fixture gidiş-dönüşü (gerçek Postgres)', () => {
     expect(ddlOf('sequence', 'Sipariş_id_seq')).toMatch(/^-- /);
     expect(ddlOf('gorunum', 'ozet')).toContain(`CREATE TRIGGER yaz INSTEAD OF INSERT ON ${S}.ozet`);
     expect(ddlOf('matview', 'Aylık')).toContain(`CREATE UNIQUE INDEX aylik_musteri ON ${S}."Aylık"`);
+    // Bölümlü tablonun index metni partition'lar varken çalıştırılınca geçerli (partition'lara inen) index kurar.
+    await admin.query(`DROP INDEX ${S}.satis_tutar`);
+    await admin.query(ddlOf('index', 'satis_tutar'));
+    const { rows } = await admin.query(`SELECT indisvalid FROM pg_index WHERE indexrelid = '${S}.satis_tutar'::regclass`);
+    expect(rows).toEqual([{ indisvalid: true }]);
 
     await admin.query(`DROP SCHEMA ${S} CASCADE`);
     await admin.query(`CREATE SCHEMA ${S}`);

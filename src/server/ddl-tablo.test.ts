@@ -179,7 +179,8 @@ describePg('DDL ucu: tablo (gerçek Postgres)', () => {
     expect(satis).toContain(`CREATE TABLE ${S}.satis (`);
     expect(satis).toContain(`    CONSTRAINT satis_pkey PRIMARY KEY (tarih, bolge),`);
     expect(satis).toContain(`REFERENCES "${D}".musteri(id)\n)\nPARTITION BY RANGE (tarih);`);
-    expect(satis).toContain(`CREATE INDEX satis_tutar ON ONLY ${S}.satis USING btree (tutar);`);
+    // ON ONLY yazılmaz: partition'lar varken ON ONLY geçersiz (partition'ı olmayan) ebeveyn index'i kurar.
+    expect(satis).toContain(`CREATE INDEX satis_tutar ON ${S}.satis USING btree (tutar);`);
     expect(satis).toContain(`CREATE TRIGGER satis_denetim AFTER INSERT ON ${S}.satis`);
     // Ebeveynden gelen kolonlar, PK, FK, index ve trigger partition'da yazılmaz.
     expect(satis2026).toBe(

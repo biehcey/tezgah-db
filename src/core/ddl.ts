@@ -119,9 +119,14 @@ export interface IndexSatiri {
   kisitAciklamasi: string | null;
 }
 
+/** `CREATE [UNIQUE] INDEX ad ON ONLY`: ad tırnaklıysa içinde ` ON ONLY ` geçebilir. */
+const ON_ONLY = /^(CREATE (?:UNIQUE )?INDEX (?:"(?:[^"]|"")*"|[^\s"]+) ON )ONLY /;
+
 /**
  * Index'in ifadeleri (tablo ve materialized view DDL'i de kullanır): constraint'e bağlıysa
  * `ALTER TABLE … ADD CONSTRAINT`, değilse `pg_get_indexdef`; ardından açıklamaları.
+ * Bölümlü tablonun index'inde `pg_get_indexdef` `ON ONLY` verir; partition'lar varken çalıştırılınca
+ * partition'lara inmeyen geçersiz bir index kurar, o yüzden `ON` yazılır.
  */
 export function indexIfadeleri(i: IndexSatiri): string[] {
   const tablo = nitelikliAd(i.sema, i.tablo);
@@ -131,7 +136,7 @@ export function indexIfadeleri(i: IndexSatiri): string[] {
           ifade(`ALTER TABLE ${tablo} ADD CONSTRAINT ${identSql(i.kisitAdi)} ${i.kisitTanimi}`),
           aciklamaIfadesi('CONSTRAINT', `${identSql(i.kisitAdi)} ON ${tablo}`, i.kisitAciklamasi),
         ]
-      : [ifade(i.tanim)];
+      : [ifade(i.tanim.replace(ON_ONLY, '$1'))];
   return [...kisit, aciklamaIfadesi('INDEX', nitelikliAd(i.sema, i.ad), i.aciklama)].filter((s) => s !== null);
 }
 

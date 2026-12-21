@@ -23,6 +23,18 @@ describe('DDL: index', () => {
     expect(statements(ddl)).toHaveLength(1);
   });
 
+  it('bölümlü tablonun index’inde ON ONLY yazılmaz: partition’lar varken çalıştırılınca geçerli index kurulur', () => {
+    expect(indexDdl(index({ tanim: 'CREATE INDEX satis_tutar ON ONLY public.satis USING btree (tutar)' }))).toBe(
+      'CREATE INDEX satis_tutar ON public.satis USING btree (tutar);\n',
+    );
+    expect(indexDdl(index({ ad: 'ON ONLY', tanim: 'CREATE UNIQUE INDEX "ON ONLY" ON ONLY "Satış"."ON ONLY" USING btree (only)' }))).toBe(
+      'CREATE UNIQUE INDEX "ON ONLY" ON "Satış"."ON ONLY" USING btree (only);\n',
+    );
+    expect(indexDdl(index({ tanim: 'CREATE INDEX "a ON ONLY b" ON public.musteri USING btree (ad)' }))).toBe(
+      'CREATE INDEX "a ON ONLY b" ON public.musteri USING btree (ad);\n',
+    );
+  });
+
   it("constraint'e bağlı index ALTER TABLE … ADD CONSTRAINT biçiminde; tırnak gerektiren adlar tırnaklanır", () => {
     const ddl = indexDdl(
       index({
