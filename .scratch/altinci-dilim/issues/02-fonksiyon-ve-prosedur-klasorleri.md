@@ -6,7 +6,7 @@ Spec: [Klasörler (hikâyeler)](../spec.md#klasörler), [Menü](../spec.md#menü
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (ac05b05)
 
 - [x] core + server: fonksiyon kaydı kimlik argümanlarını taşır (`pg_get_function_identity_arguments`); mevcut alanlar ve tamamlama değişmez.
 - [x] core gezgin modeli: Fonksiyonlar ve Prosedürler klasörleri; yalnızca görünür şemanın fonksiyonları; aşırı yükleme etiketi; aggregate/window işareti; arama metni yalnızca ad ve `şema.ad`.
