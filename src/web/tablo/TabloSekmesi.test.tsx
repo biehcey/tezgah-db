@@ -70,7 +70,12 @@ describe('Tablo listesi → Tablo sekmesi', () => {
   it('şema düğümü o şemanın tablolarını katalogdan listeler; gezgin araması daraltır', async () => {
     const { user, fake } = await setup();
     await openTableList(user);
-    const names = () => within(within(panel()).getByRole('list', { name: 'public tabloları' })).getAllByRole('button').map((b) => b.title);
+    // Tablo satırları; açma okları (`… içeriği`) hariç.
+    const names = () =>
+      within(within(panel()).getByRole('list', { name: 'public tabloları' }))
+        .getAllByRole('button')
+        .filter((b) => !b.hasAttribute('aria-expanded'))
+        .map((b) => b.title);
     await waitFor(() => expect(names()).toEqual(['public.siparis', 'public.user_log', 'public.users']));
     expect(fake.catalogRequests).toEqual(['getir d1/postgres']);
     await user.type(screen.getByRole('searchbox', { name: 'Gezginde ara' }), 'user');

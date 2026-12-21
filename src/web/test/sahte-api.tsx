@@ -207,7 +207,19 @@ export interface FakeConnections {
 
 /** Hiç ilişkisi olmayan katalog. */
 export function emptyCatalog(overrides: Partial<Catalog> = {}): Catalog {
-  return { defaultSchema: 'public', semalar: ['public'], iliskiler: [], tipler: {}, kullaniciTipleri: [], fonksiyonlar: [], fkler: [], sequenceler: [], ...overrides };
+  return {
+    defaultSchema: 'public',
+    semalar: ['public'],
+    iliskiler: [],
+    tipler: {},
+    kullaniciTipleri: [],
+    fonksiyonlar: [],
+    fkler: [],
+    sequenceler: [],
+    indexler: [],
+    triggerlar: [],
+    ...overrides,
+  };
 }
 
 export interface FakeServer {

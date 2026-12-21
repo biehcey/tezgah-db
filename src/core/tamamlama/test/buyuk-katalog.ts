@@ -51,5 +51,7 @@ export function buyukKatalog(): Catalog {
     fonksiyonlar,
     fkler,
     sequenceler: [],
+    indexler: [],
+    triggerlar: [],
   };
 }

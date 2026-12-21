@@ -14,6 +14,8 @@ export const schemaFolderKeys = (id: string, db: string, s: string): FolderKeys 
   folder: (f) => `n${SEP}${id}${SEP}${db}${SEP}${s}${SEP}${f.tur}`,
   // Etiket klasör içinde tekildir (aşırı yüklemeler argümanlarıyla ayrılır).
   object: (f, o) => `o${SEP}${id}${SEP}${db}${SEP}${s}${SEP}${f.tur}${SEP}${objectLabel(o)}`,
+  childFolder: (f, o, c) => `c${SEP}${id}${SEP}${db}${SEP}${s}${SEP}${f.tur}${SEP}${o.ad}${SEP}${c.tur}`,
+  child: (f, o, c, i) => `i${SEP}${id}${SEP}${db}${SEP}${s}${SEP}${f.tur}${SEP}${o.ad}${SEP}${c.tur}${SEP}${i.ad}`,
 });
 export const hiddenSchemasKey = (id: string, db: string) => `g${SEP}${id}${SEP}${db}`;
 export const schemasOf = (id: string, db: string) => `${id}${SEP}${db}`;

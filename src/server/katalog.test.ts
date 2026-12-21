@@ -17,6 +17,8 @@ let relationRows: (string | null)[][];
 let fkRows: (string | null)[][];
 
 const FK_COLUMNS = ['ad', 'kaynak_sema', 'kaynak_ad', 'hedef_sema', 'hedef_ad', 'kaynak_kolon', 'hedef_kolon', 'sira'];
+let indexRows: (string | null)[][];
+let triggerRows: (string | null)[][];
 
 const result = (columns: string[], rows: (string | null)[][]): FakeResult => ({ columns, rows, command: `SELECT ${rows.length}` });
 
@@ -35,7 +37,15 @@ beforeEach(async () => {
   fkRows = [
     ['kalem_siparis_fk', 'app', 'kalem', 'public', 'users', 'siparis', 'id', '1'],
   ];
+  indexRows = [
+    ['public', 'users', 'users_pkey', 'p'],
+    ['public', 'users', 'users_ad', null],
+  ];
+  triggerRows = [['public', 'users', 'denetim']];
   fake.resultFor = (sql) => {
+    // Index sorgusu `pg_constraint` de içerir: FK sorgusundan önce.
+    if (sql.includes('pg_catalog.pg_index') && !sql.includes('pg_catalog.pg_attribute')) return result(['sema', 'iliski', 'ad', 'kisit'], indexRows);
+    if (sql.includes('pg_catalog.pg_trigger')) return result(['sema', 'iliski', 'ad'], triggerRows);
     if (sql.includes('pg_catalog.pg_constraint')) return result(FK_COLUMNS, fkRows);
     // Sequence sorgusu da `pg_attribute` içerir: ondan önce.
     if (sql.includes('pg_catalog.pg_depend')) return result(['sema', 'ad', 'sahip_tablo', 'sahip_kolon', 'identity'], []);
@@ -65,7 +75,7 @@ const createConnection = () => addFakeConnection(t, fake.port);
 const catalogUrl = (id: string, database = 'postgres') => `/api/baglantilar/${id}/veritabanlari/${database}/katalog`;
 const catalogQueries = () =>
   fake.queries.filter((q) => q.includes('pg_catalog.pg_attribute') && !q.includes('pg_catalog.pg_constraint') && !q.includes('pg_catalog.pg_depend'));
-const fkQuery = () => fake.queries.find((q) => q.includes('pg_catalog.pg_constraint'));
+const fkQuery = () => fake.queries.find((q) => q.includes('pg_catalog.pg_constraint') && !q.includes('pg_catalog.pg_index'));
 
 const tab = (): Promise<TestSocket> => t.socket();
 
@@ -114,6 +124,11 @@ describe('Katalog önbelleği: içerik', () => {
         },
       ],
       sequenceler: [],
+      indexler: [
+        { sema: 'public', iliski: 'users', ad: 'users_ad', kisit: null },
+        { sema: 'public', iliski: 'users', ad: 'users_pkey', kisit: 'pk' },
+      ],
+      triggerlar: [{ sema: 'public', iliski: 'users', ad: 'denetim' }],
     });
   });
 
@@ -127,6 +142,8 @@ describe('Katalog önbelleği: içerik', () => {
     expect(fake.queries.find((q) => q.includes('pg_catalog.pg_type'))).toContain("IN (E'pg_catalog', E'public')");
     // FK'nin iki ucu da görünür şemalarda olmalı.
     expect(fkQuery()?.match(/IN \(E'public'\)/g)).toHaveLength(2);
+    expect(fake.queries.find((q) => q.includes('pg_catalog.pg_index') && !q.includes('pg_catalog.pg_attribute'))).toContain("IN (E'public')");
+    expect(fake.queries.find((q) => q.includes('pg_catalog.pg_trigger'))).toContain("IN (E'public')");
     expect(fake.queries.some((q) => /^BEGIN .*READ ONLY/.test(q))).toBe(true);
   });
 
@@ -253,6 +270,34 @@ describePg('Katalog önbelleği: gerçek Postgres', () => {
     await admin.query(`CREATE SCHEMA ${GIZLI}`);
     await admin.query(`CREATE TABLE ${GIZLI}.h (id int PRIMARY KEY, not_id int REFERENCES ${SCHEMA}.not_ (id))`);
     await admin.query(`ALTER TABLE ${SCHEMA}.not_ ADD COLUMN h_id int REFERENCES ${GIZLI}.h (id)`);
+    // Index'ler ve trigger'lar: unique constraint, sade index, kullanıcı trigger'ı (FK'nin iç trigger'ları
+    // hem `not_`'ta hem `Kalem`'de var), view'ın INSTEAD OF trigger'ı, materialized view index'i.
+    await admin.query(`ALTER TABLE ${SCHEMA}.not_ ADD CONSTRAINT not_sira_key UNIQUE (sira)`);
+    await admin.query(`CREATE INDEX not_siparis ON ${SCHEMA}.not_ (siparis)`);
+    await admin.query(`CREATE FUNCTION ${SCHEMA}.tetik() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'`);
+    await admin.query(`CREATE TRIGGER not_denetim BEFORE UPDATE ON ${SCHEMA}.not_ FOR EACH ROW EXECUTE FUNCTION ${SCHEMA}.tetik()`);
+    await admin.query(`CREATE TRIGGER v_yaz INSTEAD OF INSERT ON ${SCHEMA}.v FOR EACH ROW EXECUTE FUNCTION ${SCHEMA}.tetik()`);
+    await admin.query(`CREATE MATERIALIZED VIEW ${SCHEMA}.ozet AS SELECT 1 AS bir`);
+    await admin.query(`CREATE UNIQUE INDEX ozet_bir ON ${SCHEMA}.ozet (bir)`);
+  });
+
+  it('index’ler PK/unique işaretiyle, trigger’lar FK’nin iç trigger’ları olmadan gelir; view trigger’ı ve materialized view index’i dahil', async () => {
+    const res = await t.api('POST', '/api/baglantilar', { name: 'Gerçek', sslmode: 'prefer', ...real });
+    const id = res.body.connection.id;
+    await t.api('PUT', `/api/baglantilar/${id}/veritabani-secimi`, [{ database: real.database, schemas: [SCHEMA] }]);
+    const { status, body } = await t.api('GET', catalogUrl(id, real.database));
+    expect(status).toBe(200);
+    expect(body.indexler).toEqual([
+      { sema: SCHEMA, iliski: 'Kalem', ad: 'Kalem_pkey', kisit: 'pk' },
+      { sema: SCHEMA, iliski: 'not_', ad: 'not__pkey', kisit: 'pk' },
+      { sema: SCHEMA, iliski: 'not_', ad: 'not_siparis', kisit: null },
+      { sema: SCHEMA, iliski: 'not_', ad: 'not_sira_key', kisit: 'unique' },
+      { sema: SCHEMA, iliski: 'ozet', ad: 'ozet_bir', kisit: null },
+    ]);
+    expect(body.triggerlar).toEqual([
+      { sema: SCHEMA, iliski: 'not_', ad: 'not_denetim' },
+      { sema: SCHEMA, iliski: 'v', ad: 'v_yaz' },
+    ]);
   });
   afterAll(async () => {
     await admin.query(`DROP SCHEMA IF EXISTS ${GIZLI} CASCADE`);

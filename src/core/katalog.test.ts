@@ -20,6 +20,8 @@ const catalog = (iliskiler: CatalogRelation[], defaultSchema: string | null = 'p
   fonksiyonlar: [],
   fkler: [],
   sequenceler: [],
+  indexler: [],
+  triggerlar: [],
 });
 
 describe('searchTables', () => {

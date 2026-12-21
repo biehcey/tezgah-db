@@ -169,6 +169,8 @@ describe('searchCatalogTables: "Tablolar" grubu', () => {
     fonksiyonlar: [],
     fkler: [],
     sequenceler: [],
+    indexler: [],
+    triggerlar: [],
   });
   const catalogs = [
     { connectionId: 'b1', database: 'app', katalog: katalog([rel('public', 'musteri_siparis'), rel('gizli', 'siparis_yedek')]) },

@@ -1523,6 +1523,33 @@ button.sema-ac:hover,
   color: var(--soluk);
 }
 
+/* Genişleyen tablo/view: açma oku satırın sol boşluğunda; satır tıklaması Tablo sekmesini açar. */
+.genisleyen-nesne {
+  position: relative;
+}
+
+.nesne-oku {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--bosluk-16);
+  height: var(--agac-satiri);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--soluk);
+  font-size: var(--yazi-11);
+}
+
+.nesne-oku:hover {
+  background: var(--basili);
+}
+
 .tablo-sayisi {
   margin-left: auto;
   color: var(--soluk);

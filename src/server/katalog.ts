@@ -6,6 +6,7 @@ import { selectionEntry, visibleSchemas } from '../core/veritabani-secimi';
 import type { SettingsStore } from './ayar-deposu';
 import { RAW_TYPES, TargetError, targetQueryError, type PoolManager } from './havuzlar';
 import { foreignKeysSql } from './katalog-fk';
+import { indexesSql, triggersSql } from './katalog-index-trigger';
 import { json, methodNotAllowed, notFound } from './http';
 import { inList } from './sql-listesi';
 
@@ -122,8 +123,10 @@ export function createCatalogCache({ pools }: CatalogCacheDeps) {
         const fonksiyonlar = await query(client, functionsSql(semalar));
         const fkler = semalar.length > 0 ? await query(client, foreignKeysSql(semalar)) : [];
         const sequenceler = semalar.length > 0 ? await query(client, sequencesSql(semalar)) : [];
+        const indexler = semalar.length > 0 ? await query(client, indexesSql(semalar)) : [];
+        const triggerlar = semalar.length > 0 ? await query(client, triggersSql(semalar)) : [];
         await client.query('COMMIT');
-        return buildCatalog({ semalar, defaultSchema, iliskiler, tipler, fonksiyonlar, fkler, sequenceler });
+        return buildCatalog({ semalar, defaultSchema, iliskiler, tipler, fonksiyonlar, fkler, sequenceler, indexler, triggerlar });
       } catch (err) {
         // Transaction açık kalmış olabilir: client pool'a dönmez.
         discard();

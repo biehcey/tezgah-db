@@ -94,9 +94,9 @@ Bir nesnenin tanımını görmek istediğimde (bir view'ın sorgusu, bir fonksiy
 
 ### Katalog (core, saf)
 
-- Katalog önbelleğinin tipi üç listeyle genişler; her biri yalnızca görünür şemalar için, şema ve ad sırasıyla:
+- Katalog önbelleğinin tipi üç listeyle genişler; her biri yalnızca görünür şemalar için, şema ve ad sırasıyla (index ve trigger'da şema, ilişki, ad):
   - **Sequence'ler**: şema, ad ve varsa sahip (`tablo`, `kolon`, `identity` mi). Sahiplik `pg_depend` (`deptype` `a` ya da `i`) ile bulunur.
-  - **Index'ler**: şema, ilişki (tablo ya da materialized view), ad, kısıt türü (`pk` / `unique` / yok; `pg_constraint.conindid` üzerinden).
+  - **Index'ler**: şema, ilişki (tablo, bölümlü tablo ya da materialized view), ad, kısıt türü (`pk` / `unique` / yok; `pg_constraint.conindid` üzerinden, kısıt index'in kendi tablosunda aranır: FK de `conindid` taşır; exclusion constraint'in index'i işaretsiz).
   - **Trigger'lar**: şema, ilişki, ad; `tgisinternal` olanlar okunmaz.
 - Fonksiyon kaydı, DDL isteği ve "Adı kopyala" için kimlik argümanlarını da taşır (`kimlikArgumanlari`: `pg_get_function_identity_arguments`; `DEFAULT`'lar düşer, `OUT` argümanlar `OUT c integer` olarak kalır ve Postgres onları imzada yok sayar); etiket bugünkü `argumanlar` alanıyla kurulur.
 - Bugün katalogu kuran fonksiyon bu üç listeyi de satırlardan kurar; tanınmayan ya da eksik alanlı satır atlanır (bugünkü desen).
@@ -105,7 +105,7 @@ Bir nesnenin tanımını görmek istediğimde (bir view'ın sorgusu, bir fonksiy
 ### Gezgin modeli (core, saf)
 
 - Gezgin modülü, bir şemanın katalog içeriğinden klasör ağacını kuran saf bir fonksiyon kazanır: girdi katalog ve şema adı; çıktı sıralı klasörler (tür, başlık, sayı, nesneler), boş klasörsüz. Klasör sırası: Tablolar, Görünümler, Materialized view'lar, Fonksiyonlar, Prosedürler, Sequence'ler. Tablo türleri `r`/`p`/`f`, view `v`, materialized view `m`; fonksiyon `f`/`a`/`w`, prosedür `p`.
-- Tablo ve materialized view düğümlerinin çocukları (Index'ler, Trigger'lar klasörleri) ve view düğümünün Trigger'lar klasörü aynı fonksiyonla kurulur.
+- Tablo ve materialized view düğümlerinin çocukları (Index'ler, Trigger'lar klasörleri) ve view düğümünün Trigger'lar klasörü aynı fonksiyonla kurulur (nesnenin `cocuklar` alanı). Tablo ve materialized view her zaman genişletilebilir (index'i ve trigger'ı yoksa açılınca altı boştur); view yalnızca trigger'ı varsa, yoksa `cocuklar` yoktur.
 - Arama düğümleri bu ağaçtan üretilir: her Şema nesnesinin arama metinleri ad ve `şema.ad`; fonksiyonda argümanlar arama metnine girmez. Mevcut ağaç arama fonksiyonu değişmeden kullanılır.
 
 ### DDL üretimi (core, saf)
@@ -133,7 +133,8 @@ Bir nesnenin tanımını görmek istediğimde (bir view'ın sorgusu, bir fonksiy
 ### Arayüz
 
 - Gezgin ağacı şema düğümünün altını gezgin modelindeki klasör ağacıyla çizer. Klasör ve tablo düğümleri mevcut aç/kapa durumunu ve anahtar şemasını kullanır (anahtarlar klasör türünü ve nesneyi içerir); klasörler, ağacın diğer düğümleri gibi kapalı başlar; klasör başlığı aramada eşleşmez, altında eşleşme olunca açılır. 24 px satır, ikon ve sayı yerleşimi mevcut token'larla. Her türün ayrı ikonu vardır (mevcut ikon setinden); bölümlü ve foreign tablonun adının yanında soluk `bölümlü` / `foreign` yazar.
-- Tıklama: tablo/view/matview → mevcut "Tablo sekmesinde aç"; diğerleri → DDL görünümü. Sağ tık: mevcut menü bileşeniyle tür başına menü; "Adı kopyala" nitelikli adı (`identSql`), fonksiyonda `şema.ad(kimlik argümanları)` kopyalar.
+- Tıklama: tablo/view/matview → mevcut "Tablo sekmesinde aç"; diğerleri → DDL görünümü. Sağ tık: mevcut menü bileşeniyle tür başına menü; "Adı kopyala" nitelikli adı (`identSql`), fonksiyonda `şema.ad(kimlik argümanları)` kopyalar; trigger şemaya değil tablosuna ait olduğundan (`… ON tablo`) trigger'da yalnızca adı.
+- Genişleyen tablo/view satırında açma oku satırın sol boşluğunda ayrı bir düğmedir (`<ad> içeriği`, `aria-expanded`; sekme sırasında yok); satırın ←/→'ı da açıp kapatır, ↑/↓ satırlar ve çocuk klasörler arasında gezer.
 - DDL görünümü mevcut diyalog bileşeniyle (`showModal`, odak tuzağı, Esc) açılan bir pencere; içinde salt okunur CodeMirror (mevcut SQL renklendirmesi ve tema; `EditorState.readOnly`). Durumları: yükleniyor, metin, hata, nesne yok. "Katalogu yenile" mevcut katalog yenileme çağrısını kullanır ve pencereyi kapatmaz; yenileme bitince nesne yine yoksa uyarı kalır.
 - "Yeni konsolda aç" mevcut yeni konsol akışını DDL metniyle ve nesnenin hedefiyle çağırır ve pencereyi kapatır; "Kopyala" panoya yazar ve mevcut bildirim balonuyla ("DDL kopyalandı.") geri bildirim verir (metin uzun olabileceği için bildirimde yazılmaz). "Katalogu yenile" bitince DDL metni yeniden istenir. Okuma hedef şifre isterse mevcut şifre penceresi açılır, şifre verilince yeniden denenir.
 - Gezgin satırında bağlam menüsü tuşu / Shift+F10, satırın sol altında o satırın sağ tık menüsünü açar (bütün ağaç satırlarında). Menü sağ tıkla açılınca satır odaklanır; menüden açılan DDL görünümü kapanınca odak o satıra döner.
