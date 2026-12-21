@@ -108,10 +108,10 @@ const arrowToggle = (toggle: (next: boolean) => void) => (e: KeyboardEvent) => {
 /**
  * Açık şemanın altı: katalogdaki Şema nesneleri türlerine göre sayılı klasörlerde (boş klasör yok).
  * Klasörler kapalı başlar; ←/→ kapatıp açar. Tablo, view ve materialized view'a tıklamak Tablo
- * sekmesini açar. Tablo ve materialized view (view yalnızca trigger'ı varsa) başındaki okla ya da
- * satırda ←/→ ile genişler; altında Index'ler ve Trigger'lar klasörleri (index ya da trigger'a
- * tıklamak DDL görünümünü açar). Fonksiyon ve prosedür
- * (aşırı yükleme başına `ad(argümanlar)`) ile sequence yalnızca sağ tık menüsü sunar. Sequence'in
+ * sekmesini açar; sequence'e tıklamak DDL görünümünü açar. Tablo ve materialized view (view
+ * yalnızca trigger'ı varsa) başındaki okla ya da satırda ←/→ ile genişler; altında Index'ler ve
+ * Trigger'lar klasörleri (index ya da trigger'a tıklamak DDL görünümünü açar). Fonksiyon ve
+ * prosedür (aşırı yükleme başına `ad(argümanlar)`) yalnızca sağ tık menüsü sunar. Sequence'in
  * yanında bağlı olduğu `tablo.kolon` soluk yazar.
  */
 export function SemaNesneleri(props: Props) {
@@ -201,8 +201,11 @@ export function SemaNesneleri(props: Props) {
           type="button"
           className="tablo-adi"
           title={`${schema}.${label}`}
-          // Fonksiyon, prosedür ve sequence'e tıklamak henüz bir şey açmaz (DDL görünümü ayrı ticket).
-          onClick={'iliski' in n ? () => props.onOpenTable(connection, database, schema, n.ad) : undefined}
+          // Fonksiyon ve prosedüre tıklamak henüz bir şey açmaz (DDL görünümü ayrı ticket).
+          onClick={(e) => {
+            if ('iliski' in n) props.onOpenTable(connection, database, schema, n.ad);
+            else if ('sequence' in n) props.onShowDdl(connection, database, { tur: 'sequence', sema: schema, ad: n.ad }, e.currentTarget);
+          }}
           onKeyDown={cocuklar ? arrowToggle((next) => toggle(key, next)) : undefined}
           onContextMenu={(e) => {
             e.preventDefault();

@@ -53,11 +53,11 @@ interface Props {
   /** `kind`: ilişkinin türü (menüde türe göre öğeler, ör. view'da "DDL'i göster"). */
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
   onSequenceMenu: (connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) => void;
+  /** Satıra tıklamak DDL görünümünü açar (sequence, index, trigger…); pencere kapanınca odak `opener`'a döner. */
+  onShowDdl: (connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) => void;
   onFunctionMenu: (fonksiyon: CatalogFunction, at: MenuPosition) => void;
   /** Tablonun altındaki index ya da trigger satırına sağ tık. */
   onChildMenu: (connection: Connection, database: string, child: SchemaChildRef, at: MenuPosition) => void;
-  /** DDL görünümünü açan satır tıklaması; `opener` pencere kapanınca odağı geri alır. */
-  onShowDdl: (connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) => void;
   /** Sürükle-bırakla klasör değişimi; `null` Klasörsüz. */
   onMove: (connection: Connection, folderId: string | null) => void;
   /** Boş listedeki düğmeler. */
@@ -594,9 +594,9 @@ function VeritabaniDugumleri({
                     onOpenTable={props.onOpenTable}
                     onTableMenu={props.onTableMenu}
                     onSequenceMenu={props.onSequenceMenu}
+                    onShowDdl={props.onShowDdl}
                     onFunctionMenu={props.onFunctionMenu}
                     onChildMenu={props.onChildMenu}
-                    onShowDdl={props.onShowDdl}
                   />
                 )}
               </li>
