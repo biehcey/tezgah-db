@@ -8,7 +8,7 @@ Bu ticket DDL uç noktasının iskeletini kurar; sonraki türler ona yalnızca k
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (17b5d33)
 
 - [x] server: `GET /api/baglantilar/:id/veritabanlari/:db/ddl?tur=&sema=&ad=` (+ türe göre `argumanlar` / `tablo`); erişim anahtarı; hedefin havuzundan kısa ömürlü client (Açık oturum sayılmaz); transaction içinde `SET LOCAL search_path` boş; adlar bind parametresiyle, katalog tablolarında adla aranır; yanıtlar `200 { ddl }`, `400`, `404 { hata: 'nesne-yok' }`, Postgres hatası mevcut biçimle. Bağlanmamış hedefte katalog uç noktasıyla aynı şifre/bağlanma davranışı.
 - [x] core DDL modülü: view ve matview metni (tanım + açıklama), `;` ile biten ifadeler; tür → okuyucu eşlemesi sonraki türlere açık.
