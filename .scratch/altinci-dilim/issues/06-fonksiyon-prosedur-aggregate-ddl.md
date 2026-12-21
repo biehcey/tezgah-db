@@ -6,7 +6,7 @@ Spec: [DDL görünümü (hikâyeler)](../spec.md#ddl-görünümü), [DDL üretim
 
 **Blocked by:** 02, 05
 
-**Status:** ready-for-agent
+**Status:** done (344f56d)
 
 - [x] server: `fonksiyon`, `prosedur`, `aggregate` türleri; `argumanlar` ile aşırı yükleme seçimi; bulunamazsa `404`.
 - [x] core: fonksiyon metni + açıklama; aggregate DDL'i satırlardan (boş alanlar yazılmaz).
