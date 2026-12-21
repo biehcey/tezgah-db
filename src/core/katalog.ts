@@ -44,6 +44,12 @@ export interface CatalogFunction {
   tur: FunctionKind;
   /** `pg_get_function_arguments`, ör. `a integer, b text DEFAULT ''::text`. */
   argumanlar: string;
+  /**
+   * `pg_get_function_identity_arguments`, ör. `a integer, b text` (DEFAULT'suz; `OUT` argümanlar
+   * `OUT c integer` olarak kalır): aşırı yüklemeyi seçen imza (DDL isteği, "Adı kopyala"); satırda
+   * yoksa boş.
+   */
+  kimlikArgumanlari: string;
   /** `pg_get_function_result`, ör. `SETOF integer`; prosedürde boş. */
   donus: string;
   /** `proretset`: set-returning (FROM'da kullanılabilir). */
@@ -240,6 +246,7 @@ function buildFunctions(rows: CatalogRows['fonksiyonlar']): CatalogFunction[] {
       ad: row.ad,
       tur,
       argumanlar: row.argumanlar ?? '',
+      kimlikArgumanlari: row.kimlik_argumanlari ?? '',
       donus: row.donus ?? '',
       kumeDondurur: pgBool(row.kume),
       aciklama: row.aciklama ?? null,

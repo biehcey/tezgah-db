@@ -3,7 +3,7 @@ import type { Folder } from '../../core/ayarlar';
 import { connectionAddress, isProd, type Connection, type DatabaseSelection } from '../../core/baglanti';
 import { folderSearchNodes, schemaFolders, searchTree, type SearchNode, type TreeSearch } from '../../core/gezgin';
 import type { ImportTestState } from '../../core/ice-aktarma/toplu-baglanti-testi';
-import type { RelationKind } from '../../core/katalog';
+import type { CatalogFunction, RelationKind } from '../../core/katalog';
 import type { DdlIstegi } from '../../core/ddl';
 import { Circle, Ellipsis, Eye, EyeOff, RefreshCw, Star, TriangleAlert } from 'lucide-react';
 import {
@@ -55,6 +55,7 @@ interface Props {
   onSequenceMenu: (connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) => void;
   /** Satıra tıklamak DDL görünümünü açar (sequence…); pencere kapanınca odak `opener`'a döner. */
   onShowDdl: (connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) => void;
+  onFunctionMenu: (fonksiyon: CatalogFunction, at: MenuPosition) => void;
   /** Sürükle-bırakla klasör değişimi; `null` Klasörsüz. */
   onMove: (connection: Connection, folderId: string | null) => void;
   /** Boş listedeki düğmeler. */
@@ -592,6 +593,7 @@ function VeritabaniDugumleri({
                     onTableMenu={props.onTableMenu}
                     onSequenceMenu={props.onSequenceMenu}
                     onShowDdl={props.onShowDdl}
+                    onFunctionMenu={props.onFunctionMenu}
                   />
                 )}
               </li>

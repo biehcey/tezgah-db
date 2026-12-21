@@ -98,7 +98,7 @@ Bir nesnenin tanımını görmek istediğimde (bir view'ın sorgusu, bir fonksiy
   - **Sequence'ler**: şema, ad ve varsa sahip (`tablo`, `kolon`, `identity` mi). Sahiplik `pg_depend` (`deptype` `a` ya da `i`) ile bulunur.
   - **Index'ler**: şema, ilişki (tablo ya da materialized view), ad, kısıt türü (`pk` / `unique` / yok; `pg_constraint.conindid` üzerinden).
   - **Trigger'lar**: şema, ilişki, ad; `tgisinternal` olanlar okunmaz.
-- Fonksiyon kaydı, DDL isteği ve "Adı kopyala" için kimlik argümanlarını da taşır (`pg_get_function_identity_arguments`); etiket bugünkü `argumanlar` alanıyla kurulur.
+- Fonksiyon kaydı, DDL isteği ve "Adı kopyala" için kimlik argümanlarını da taşır (`kimlikArgumanlari`: `pg_get_function_identity_arguments`; `DEFAULT`'lar düşer, `OUT` argümanlar `OUT c integer` olarak kalır ve Postgres onları imzada yok sayar); etiket bugünkü `argumanlar` alanıyla kurulur.
 - Bugün katalogu kuran fonksiyon bu üç listeyi de satırlardan kurar; tanınmayan ya da eksik alanlı satır atlanır (bugünkü desen).
 - Katalog okuması ve tazeliği değişmez: kullanıcının şemayı açmasıyla dolar, DDL'li script bitince ya da elle yenilenir. DDL metni katalogda tutulmaz.
 

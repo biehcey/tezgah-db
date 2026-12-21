@@ -61,7 +61,7 @@ describe('tamamla: bağlama göre anahtar kelimeler', () => {
     ['ORDER BY kutusu', 'tutar |', { ortukTablo: { sema: 'satis', tablo: 'siparis', kutu: 'orderBy' } }],
     ['WHERE kutusu', 'tutar > 1 |', { ortukTablo: { sema: 'satis', tablo: 'siparis', kutu: 'where' } }],
   ] as const)('terimden sonra (operatör beklenirken) yalnızca anahtar kelimeler: %s', (_, metin, secenekler) => {
-    const katalog = { ...KATALOG, fonksiyonlar: [{ sema: 'pg_catalog', ad: 'lower', tur: 'f' as const, argumanlar: 'text', donus: 'text', kumeDondurur: false, aciklama: null }] };
+    const katalog = { ...KATALOG, fonksiyonlar: [{ sema: 'pg_catalog', ad: 'lower', tur: 'f' as const, argumanlar: 'text', kimlikArgumanlari: 'text', donus: 'text', kumeDondurur: false, aciklama: null }] };
     const s = tamamlaIsaretli(metin, { katalog, ...secenekler });
     expect(etiketler(s)).not.toEqual([]);
     expect(s!.oneriler.filter((o) => o.tur !== 'keyword')).toEqual([]);

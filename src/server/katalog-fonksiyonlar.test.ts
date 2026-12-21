@@ -18,9 +18,9 @@ describe('Katalog önbelleği: fonksiyonlar (sahte Postgres)', () => {
     fake = await startFakePostgres({ password: 'gizli' });
     fake.resultFor = (sql) => {
       if (sql.includes('pg_catalog.pg_proc')) {
-        return result(['sema', 'ad', 'tur', 'argumanlar', 'donus', 'kume', 'aciklama'], [
-          ['pg_catalog', 'generate_series', 'f', 'integer, integer', 'SETOF integer', 't', null],
-          ['public', 'arsivle', 'p', 'gun integer', '', 'f', 'Eski satırları taşır'],
+        return result(['sema', 'ad', 'tur', 'argumanlar', 'kimlik_argumanlari', 'donus', 'kume', 'aciklama'], [
+          ['pg_catalog', 'generate_series', 'f', 'integer, integer', 'integer, integer', 'SETOF integer', 't', null],
+          ['public', 'arsivle', 'p', 'gun integer DEFAULT 30', 'gun integer', '', 'f', 'Eski satırları taşır'],
         ]);
       }
       if (sql.includes('pg_catalog.pg_namespace')) return result(['ad', 'varsayilan'], [['app', 'f'], ['public', 't']]);
@@ -39,8 +39,26 @@ describe('Katalog önbelleği: fonksiyonlar (sahte Postgres)', () => {
     const res = await t.api('GET', catalogUrl(id));
     expect(res.status).toBe(200);
     expect(res.body.fonksiyonlar).toEqual([
-      { sema: 'pg_catalog', ad: 'generate_series', tur: 'f', argumanlar: 'integer, integer', donus: 'SETOF integer', kumeDondurur: true, aciklama: null },
-      { sema: 'public', ad: 'arsivle', tur: 'p', argumanlar: 'gun integer', donus: '', kumeDondurur: false, aciklama: 'Eski satırları taşır' },
+      {
+        sema: 'pg_catalog',
+        ad: 'generate_series',
+        tur: 'f',
+        argumanlar: 'integer, integer',
+        kimlikArgumanlari: 'integer, integer',
+        donus: 'SETOF integer',
+        kumeDondurur: true,
+        aciklama: null,
+      },
+      {
+        sema: 'public',
+        ad: 'arsivle',
+        tur: 'p',
+        argumanlar: 'gun integer DEFAULT 30',
+        kimlikArgumanlari: 'gun integer',
+        donus: '',
+        kumeDondurur: false,
+        aciklama: 'Eski satırları taşır',
+      },
     ]);
     const proc = fake.queries.findIndex((q) => q.includes('pg_catalog.pg_proc'));
     expect(fake.queries[proc]).toContain("IN (E'pg_catalog', E'public')");
@@ -72,6 +90,7 @@ describePg('Katalog önbelleği: fonksiyonlar (gerçek Postgres)', () => {
     await admin.query(`CREATE FUNCTION ${SCHEMA}.topla(a numeric, b numeric) RETURNS numeric LANGUAGE sql AS 'SELECT a + b'`);
     await admin.query(`COMMENT ON FUNCTION ${SCHEMA}.topla(integer, integer) IS 'İki tamsayıyı toplar'`);
     await admin.query(`CREATE FUNCTION ${SCHEMA}.sayilar(n integer) RETURNS SETOF integer LANGUAGE sql AS 'SELECT generate_series(1, n)'`);
+    await admin.query(`CREATE FUNCTION ${SCHEMA}.varsayilanli(a integer, b text DEFAULT 'x', OUT c integer) LANGUAGE sql AS 'SELECT a'`);
     await admin.query(`CREATE PROCEDURE ${SCHEMA}.arsivle() LANGUAGE sql AS 'SELECT 1'`);
     await admin.query(`CREATE FUNCTION ${SCHEMA}.tetik() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'`);
     await admin.query(`CREATE OPERATOR ${SCHEMA}.<~> (LEFTARG = integer, RIGHTARG = integer, FUNCTION = ${SCHEMA}.topla)`);
@@ -103,8 +122,29 @@ describePg('Katalog önbelleği: fonksiyonlar (gerçek Postgres)', () => {
     expect(status).toBe(200);
     const f: CatalogFunction[] = body.fonksiyonlar;
     expect(bul(f, SCHEMA, 'topla')).toEqual([
-      { sema: SCHEMA, ad: 'topla', tur: 'f', argumanlar: 'a integer, b integer', donus: 'integer', kumeDondurur: false, aciklama: 'İki tamsayıyı toplar' },
-      { sema: SCHEMA, ad: 'topla', tur: 'f', argumanlar: 'a numeric, b numeric', donus: 'numeric', kumeDondurur: false, aciklama: null },
+      {
+        sema: SCHEMA,
+        ad: 'topla',
+        tur: 'f',
+        argumanlar: 'a integer, b integer',
+        kimlikArgumanlari: 'a integer, b integer',
+        donus: 'integer',
+        kumeDondurur: false,
+        aciklama: 'İki tamsayıyı toplar',
+      },
+      {
+        sema: SCHEMA,
+        ad: 'topla',
+        tur: 'f',
+        argumanlar: 'a numeric, b numeric',
+        kimlikArgumanlari: 'a numeric, b numeric',
+        donus: 'numeric',
+        kumeDondurur: false,
+        aciklama: null,
+      },
+    ]);
+    expect(bul(f, SCHEMA, 'varsayilanli')).toEqual([
+      expect.objectContaining({ argumanlar: 'a integer, b text DEFAULT \'x\'::text, OUT c integer', kimlikArgumanlari: 'a integer, b text, OUT c integer' }),
     ]);
     expect(bul(f, SCHEMA, 'sayilar')).toEqual([expect.objectContaining({ donus: 'SETOF integer', kumeDondurur: true })]);
     expect(bul(f, SCHEMA, 'arsivle')).toEqual([expect.objectContaining({ tur: 'p', argumanlar: '' })]);
