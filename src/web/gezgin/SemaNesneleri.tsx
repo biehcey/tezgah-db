@@ -2,6 +2,7 @@ import type { KeyboardEvent } from 'react';
 import { Folder, Layers, ListOrdered, Table2, View, type LucideIcon } from 'lucide-react';
 import type { Connection } from '../../core/baglanti';
 import { compactRowCount, schemaFolders, type ObjectMark, type SchemaFolderKind } from '../../core/gezgin';
+import type { DdlIstegi } from '../../core/ddl';
 import type { RelationKind } from '../../core/katalog';
 import type { CatalogEntry } from '../katalog/kataloglar';
 import type { MenuPosition } from '../ortak/Menu';
@@ -24,6 +25,7 @@ interface Props {
   onOpenTable: (connection: Connection, database: string, schema: string, table: string) => void;
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition, kind?: RelationKind) => void;
   onSequenceMenu: (connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) => void;
+  onShowDdl: (connection: Connection, database: string, istek: DdlIstegi, opener: Element | null) => void;
 }
 
 /** Klasör türü başına nesne ikonu ve listenin erişilebilir adı (`public tabloları`). */
@@ -42,7 +44,7 @@ const MARK_TEXT: Record<ObjectMark, { metin: string; aciklama: string }> = {
 /**
  * Açık şemanın altı: katalogdaki Şema nesneleri türlerine göre sayılı klasörlerde (boş klasör yok).
  * Klasörler kapalı başlar; ←/→ kapatıp açar. Tablo, view ve materialized view'a tıklamak Tablo
- * sekmesini açar. Sequence'in yanında bağlı olduğu `tablo.kolon` soluk yazar.
+ * sekmesini açar; sequence'e tıklamak DDL görünümünü açar. Sequence'in yanında bağlı olduğu `tablo.kolon` soluk yazar.
  */
 export function SemaNesneleri(props: Props) {
   const { connection, database, schema, entry, shown, unfiltered, isOpen, toggle } = props;
@@ -88,11 +90,11 @@ export function SemaNesneleri(props: Props) {
                         .map((n) =>
                           'sequence' in n ? (
                             <li key={n.ad}>
-                              {/* Tıklama DDL görünümünü açacak (ticket 08); şimdilik yalnızca menü. */}
                               <button
                                 type="button"
                                 className="tablo-adi"
                                 title={`${schema}.${n.ad}`}
+                                onClick={(e) => props.onShowDdl(connection, database, { tur: 'sequence', sema: schema, ad: n.ad }, e.currentTarget)}
                                 onContextMenu={(e) => {
                                   e.preventDefault();
                                   e.currentTarget.focus();

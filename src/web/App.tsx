@@ -805,9 +805,15 @@ export function App() {
     ]);
   }
 
-  function sequenceMenu(_connection: Connection, _database: string, schema: string, sequence: string, at: MenuPosition) {
+  function sequenceMenu(connection: Connection, database: string, schema: string, sequence: string, at: MenuPosition) {
     const name = `${identSql(schema)}.${identSql(sequence)}`;
-    showMenu(`${schema}.${sequence} menüsü`, at, [{ label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(name, 'Ad') }]);
+    // Satır sağ tıkta (ya da Shift+F10'da) odaklanmıştır.
+    const opener = document.activeElement;
+    showMenu(`${schema}.${sequence} menüsü`, at, [
+      { label: "DDL'i göster", icon: <FileCode />, onSelect: () => showDdl(connection, database, { tur: 'sequence', sema: schema, ad: sequence }, opener) },
+      MENU_SEPARATOR,
+      { label: 'Adı kopyala', icon: <Copy />, onSelect: () => void copyToClipboard(name, 'Ad') },
+    ]);
   }
 
   function folderMenu(folder: Folder, at: MenuPosition) {
@@ -925,6 +931,7 @@ export function App() {
               onDatabaseMenu={databaseMenu}
               onTableMenu={tableMenu}
               onSequenceMenu={sequenceMenu}
+              onShowDdl={showDdl}
               onMove={(connection, folderId) => void move(connection, folderId)}
               onImport={() => setImportOpen(true)}
               onNew={() => open({ kind: 'yeni' })}

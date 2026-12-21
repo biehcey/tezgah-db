@@ -8,9 +8,9 @@ Spec: [DDL görünümü (hikâyeler)](../spec.md#ddl-görünümü), [DDL üretim
 
 **Status:** ready-for-agent
 
-- [ ] server: `sequence` türü; satırlar `pg_sequences` ve sahiplik için `pg_depend`'den.
-- [ ] core: sequence DDL'i (tüm seçenekler, sahiplik satırı, identity yorumu, açıklama).
-- [ ] web: sequence düğümüne tıklama ve menüde "DDL'i göster".
-- [ ] Testler: core (varsayılan ve özel seçenekler, `CYCLE`, sahipli/sahipsiz/identity); server, `describePg` ile gidiş-dönüş (bağımsız sequence özel seçeneklerle; serial'ın sequence'i `OWNED BY` ile; identity sequence'i yorumla okunur ama gidiş-dönüşe girmez); arayüz, sahte API ile (tıklama isteği).
+- [x] server: `sequence` türü; satırlar `pg_sequences` ve sahiplik için `pg_depend`'den.
+- [x] core: sequence DDL'i (tüm seçenekler, sahiplik satırı, identity yorumu, açıklama).
+- [x] web: sequence düğümüne tıklama ve menüde "DDL'i göster".
+- [x] Testler: core (varsayılan ve özel seçenekler, `CYCLE`, sahipli/sahipsiz/identity); server, `describePg` ile gidiş-dönüş (bağımsız sequence özel seçeneklerle; serial'ın sequence'i `OWNED BY` ile; identity sequence'i yorumla okunur ama gidiş-dönüşe girmez); arayüz, sahte API ile (tıklama isteği).
 
 ## Comments
