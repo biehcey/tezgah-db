@@ -27,6 +27,7 @@ export function buyukKatalog(): Catalog {
     ad,
     tur: i % 50 === 0 ? 'p' : i % 7 === 0 ? 'a' : 'f',
     argumanlar: `a integer, b text DEFAULT ''::text`,
+    kimlikArgumanlari: 'a integer, b text',
     donus: i % 11 === 0 ? 'SETOF integer' : 'integer',
     kumeDondurur: i % 11 === 0,
     aciklama: i % 3 === 0 ? `fonksiyon ${ad}` : null,

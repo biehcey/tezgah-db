@@ -1,7 +1,8 @@
 import type { KeyboardEvent } from 'react';
-import { Folder, Layers, Table2, View, type LucideIcon } from 'lucide-react';
+import { Folder, Layers, SquareFunction, Table2, View, Workflow, type LucideIcon } from 'lucide-react';
 import type { Connection } from '../../core/baglanti';
-import { compactRowCount, schemaFolders, type ObjectMark, type SchemaFolderKind } from '../../core/gezgin';
+import { compactRowCount, objectLabel, schemaFolders, type ObjectMark, type SchemaFolderKind } from '../../core/gezgin';
+import type { CatalogFunction } from '../../core/katalog';
 import type { CatalogEntry } from '../katalog/kataloglar';
 import type { MenuPosition } from '../ortak/Menu';
 import { AcKapaOku } from '../ortak/ikonlar';
@@ -22,6 +23,8 @@ interface Props {
   toggle: (key: string, next?: boolean) => void;
   onOpenTable: (connection: Connection, database: string, schema: string, table: string) => void;
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition) => void;
+  /** Fonksiyon ya da prosedür satırına sağ tık. */
+  onFunctionMenu: (fonksiyon: CatalogFunction, at: MenuPosition) => void;
 }
 
 /** Klasör türü başına nesne ikonu ve listenin erişilebilir adı (`public tabloları`). */
@@ -29,17 +32,22 @@ const FOLDER_VIEW: Record<SchemaFolderKind, { icon: LucideIcon; liste: string }>
   tablolar: { icon: Table2, liste: 'tabloları' },
   gorunumler: { icon: View, liste: 'görünümleri' },
   matviewler: { icon: Layers, liste: "materialized view'ları" },
+  fonksiyonlar: { icon: SquareFunction, liste: 'fonksiyonları' },
+  prosedurler: { icon: Workflow, liste: 'prosedürleri' },
 };
 
 const MARK_TEXT: Record<ObjectMark, { metin: string; aciklama: string }> = {
   bolumlu: { metin: 'bölümlü', aciklama: 'Bölümlü tablo' },
   foreign: { metin: 'foreign', aciklama: 'Foreign tablo' },
+  aggregate: { metin: 'aggregate', aciklama: 'Aggregate fonksiyonu' },
+  window: { metin: 'window', aciklama: 'Window fonksiyonu' },
 };
 
 /**
  * Açık şemanın altı: katalogdaki Şema nesneleri türlerine göre sayılı klasörlerde (boş klasör yok).
  * Klasörler kapalı başlar; ←/→ kapatıp açar. Tablo, view ve materialized view'a tıklamak Tablo
- * sekmesini açar.
+ * sekmesini açar; fonksiyon ve prosedür (aşırı yükleme başına `ad(argümanlar)`) yalnızca sağ tık
+ * menüsü sunar.
  */
 export function SemaNesneleri(props: Props) {
   const { connection, database, schema, entry, shown, unfiltered, isOpen, toggle } = props;
@@ -83,21 +91,24 @@ export function SemaNesneleri(props: Props) {
                       {f.nesneler
                         .filter((n) => full || shown(keys.object(f, n)))
                         .map((n) => (
-                          <li key={n.ad}>
+                          <li key={objectLabel(n)}>
                             <button
                               type="button"
                               className="tablo-adi"
-                              title={`${schema}.${n.ad}`}
-                              onClick={() => props.onOpenTable(connection, database, schema, n.ad)}
+                              title={`${schema}.${objectLabel(n)}`}
+                              // Fonksiyon/prosedüre tıklamak henüz bir şey açmaz (DDL görünümü ayrı ticket).
+                              onClick={'iliski' in n ? () => props.onOpenTable(connection, database, schema, n.ad) : undefined}
                               onContextMenu={(e) => {
                                 e.preventDefault();
-                                props.onTableMenu(connection, database, schema, n.ad, { x: e.clientX, y: e.clientY });
+                                const at = { x: e.clientX, y: e.clientY };
+                                if ('iliski' in n) props.onTableMenu(connection, database, schema, n.ad, at);
+                                else if ('fonksiyon' in n) props.onFunctionMenu(n.fonksiyon, at);
                               }}
                             >
                               <span className="tablo-ikonu" aria-hidden="true">
                                 <Icon />
                               </span>
-                              {n.ad}
+                              {objectLabel(n)}
                               {n.isaret && (
                                 <>
                                   {' '}
@@ -106,9 +117,11 @@ export function SemaNesneleri(props: Props) {
                                   </span>
                                 </>
                               )}
-                              <span className="tablo-sayisi" aria-hidden="true">
-                                {compactRowCount(n.iliski.reltuples)}
-                              </span>
+                              {'iliski' in n && (
+                                <span className="tablo-sayisi" aria-hidden="true">
+                                  {compactRowCount(n.iliski.reltuples)}
+                                </span>
+                              )}
                             </button>
                           </li>
                         ))}

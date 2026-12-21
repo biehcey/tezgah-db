@@ -3,6 +3,7 @@ import type { Folder } from '../../core/ayarlar';
 import { connectionAddress, isProd, type Connection, type DatabaseSelection } from '../../core/baglanti';
 import { folderSearchNodes, schemaFolders, searchTree, type SearchNode, type TreeSearch } from '../../core/gezgin';
 import type { ImportTestState } from '../../core/ice-aktarma/toplu-baglanti-testi';
+import type { CatalogFunction } from '../../core/katalog';
 import { Circle, Ellipsis, Eye, EyeOff, RefreshCw, Star, TriangleAlert } from 'lucide-react';
 import {
   databasePanel,
@@ -49,6 +50,7 @@ interface Props {
   /** Veritabanı ve tablo satırına sağ tık (Yeni konsol, Hedef yap…). */
   onDatabaseMenu: (connection: Connection, database: string, at: MenuPosition) => void;
   onTableMenu: (connection: Connection, database: string, schema: string, table: string, at: MenuPosition) => void;
+  onFunctionMenu: (fonksiyon: CatalogFunction, at: MenuPosition) => void;
   /** Sürükle-bırakla klasör değişimi; `null` Klasörsüz. */
   onMove: (connection: Connection, folderId: string | null) => void;
   /** Boş listedeki düğmeler. */
@@ -576,6 +578,7 @@ function VeritabaniDugumleri({
                     toggle={toggle}
                     onOpenTable={props.onOpenTable}
                     onTableMenu={props.onTableMenu}
+                    onFunctionMenu={props.onFunctionMenu}
                   />
                 )}
               </li>

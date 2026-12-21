@@ -3,7 +3,8 @@
  * kutusunun neyi gösterip neyi açtığı, şemanın altındaki nesne klasörleri ve tablo satırındaki
  * tahmini satır sayısı.
  */
-import { searchTables, type Catalog, type CatalogRelation, type RelationKind } from './katalog';
+import { searchTables, type Catalog, type CatalogFunction, type CatalogRelation, type FunctionKind, type RelationKind } from './katalog';
+import { identSql } from './tamamlama/adlar';
 
 /** Aramaya giren düğüm: yalnızca bilinen (yüklenmiş) çocuklarıyla. Arama hiçbir şey yüklemez. */
 export interface SearchNode {
@@ -55,17 +56,39 @@ export function searchTree(nodes: readonly SearchNode[], query: string): TreeSea
 // --- Şema nesnelerinin klasörleri ---
 
 /** Şemanın altındaki klasör türleri, gösterim sırasıyla. */
-export type SchemaFolderKind = 'tablolar' | 'gorunumler' | 'matviewler';
+export type SchemaFolderKind = 'tablolar' | 'gorunumler' | 'matviewler' | 'fonksiyonlar' | 'prosedurler';
 
-/** Tablolar klasöründeki sıradan olmayan tablonun işareti: bölümlü (`p`) ya da foreign (`f`). */
-export type ObjectMark = 'bolumlu' | 'foreign';
+/**
+ * Sıradan olmayan nesnenin işareti: Tablolar klasöründe bölümlü (`p`) ya da foreign (`f`) tablo,
+ * Fonksiyonlar klasöründe aggregate (`a`) ya da window (`w`) fonksiyonu.
+ */
+export type ObjectMark = 'bolumlu' | 'foreign' | 'aggregate' | 'window';
 
-/** Klasördeki bir Şema nesnesi (şimdilik yalnızca ilişkiler). */
-export interface SchemaObject {
+/** Klasördeki bir Şema nesnesi. */
+export type SchemaObject = RelationObject | FunctionObject;
+
+/** Tablo, view ya da materialized view. */
+export interface RelationObject {
   ad: string;
   isaret: ObjectMark | null;
   iliski: CatalogRelation;
 }
+
+/** Fonksiyon ya da prosedürün bir aşırı yüklemesi. */
+export interface FunctionObject {
+  /** Çıplak ad: arama yalnızca bununla (ve `şema.ad`) yapılır. */
+  ad: string;
+  /** Ağaçtaki etiket: `ad(argümanlar)`; aşırı yüklemeler bununla ayrılır. */
+  etiket: string;
+  isaret: ObjectMark | null;
+  fonksiyon: CatalogFunction;
+}
+
+/** Düğümün ağaçtaki etiketi (fonksiyonda `ad(argümanlar)`, diğerlerinde ad); klasör içinde tekildir. */
+export const objectLabel = (o: SchemaObject): string => ('etiket' in o ? o.etiket : o.ad);
+
+/** Fonksiyonun "Adı kopyala" metni: `şema.ad(kimlik argümanları)`, adlar gerekiyorsa tırnaklı. */
+export const functionCopyName = (f: CatalogFunction): string => `${identSql(f.sema)}.${identSql(f.ad)}(${f.kimlikArgumanlari})`;
 
 export interface SchemaFolder {
   tur: SchemaFolderKind;
@@ -83,13 +106,35 @@ const RELATION_FOLDERS: readonly { tur: SchemaFolderKind; baslik: string; kinds:
 
 const MARKS: Partial<Record<RelationKind, ObjectMark>> = { p: 'bolumlu', f: 'foreign' };
 
-/** Şemanın katalogdaki nesnelerinden sıralı klasörler; boş klasör yok. */
+const FUNCTION_FOLDERS: readonly { tur: SchemaFolderKind; baslik: string; kinds: readonly FunctionKind[] }[] = [
+  { tur: 'fonksiyonlar', baslik: 'Fonksiyonlar', kinds: ['f', 'a', 'w'] },
+  { tur: 'prosedurler', baslik: 'Prosedürler', kinds: ['p'] },
+];
+
+const FUNCTION_MARKS: Partial<Record<FunctionKind, ObjectMark>> = { a: 'aggregate', w: 'window' };
+
+const folderOf = (tur: SchemaFolderKind, baslik: string, nesneler: SchemaObject[]): SchemaFolder[] =>
+  nesneler.length === 0 ? [] : [{ tur, baslik, sayi: nesneler.length, nesneler }];
+
+/** Şemanın katalogdaki nesnelerinden sıralı klasörler; boş klasör yok. `pg_catalog`'un fonksiyonları gezgine girmez. */
 export function schemaFolders(catalog: Catalog, schema: string): SchemaFolder[] {
   const relations = searchTables(catalog, [schema], '');
-  return RELATION_FOLDERS.flatMap(({ tur, baslik, kinds }) => {
-    const nesneler = relations.filter((r) => kinds.includes(r.tur)).map((r) => ({ ad: r.ad, isaret: MARKS[r.tur] ?? null, iliski: r }));
-    return nesneler.length === 0 ? [] : [{ tur, baslik, sayi: nesneler.length, nesneler }];
-  });
+  // Katalog sırası (şema, ad; aşırı yüklemeler okunduğu sırada) korunur.
+  const functions = schema === 'pg_catalog' ? [] : catalog.fonksiyonlar.filter((f) => f.sema === schema);
+  return [
+    ...RELATION_FOLDERS.flatMap(({ tur, baslik, kinds }) =>
+      folderOf(tur, baslik, relations.filter((r) => kinds.includes(r.tur)).map((r) => ({ ad: r.ad, isaret: MARKS[r.tur] ?? null, iliski: r }))),
+    ),
+    ...FUNCTION_FOLDERS.flatMap(({ tur, baslik, kinds }) =>
+      folderOf(
+        tur,
+        baslik,
+        functions
+          .filter((f) => kinds.includes(f.tur))
+          .map((f) => ({ ad: f.ad, etiket: `${f.ad}(${f.argumanlar})`, isaret: FUNCTION_MARKS[f.tur] ?? null, fonksiyon: f })),
+      ),
+    ),
+  ];
 }
 
 /** Klasör ağacının düğüm anahtarları; arayüz kendi anahtar şemasını verir. */

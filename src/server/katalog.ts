@@ -49,7 +49,8 @@ const INTERNAL_TYPES = [
  * … operator" açıklamasını verir; kendi açıklaması olan (`array_append`, `||`) kalır.
  */
 const functionsSql = (schemas: readonly string[]) => `SELECT n.nspname AS sema, p.proname AS ad, p.prokind::text AS tur,
-    pg_get_function_arguments(p.oid) AS argumanlar, pg_get_function_result(p.oid) AS donus,
+    pg_get_function_arguments(p.oid) AS argumanlar, pg_get_function_identity_arguments(p.oid) AS kimlik_argumanlari,
+    pg_get_function_result(p.oid) AS donus,
     p.proretset::text AS kume, obj_description(p.oid, 'pg_proc') AS aciklama
   FROM pg_catalog.pg_proc p
   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
