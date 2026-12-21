@@ -6,7 +6,7 @@ Spec: [DDL görünümü (hikâyeler)](../spec.md#ddl-görünümü), [Menü](../s
 
 **Blocked by:** 05, 07
 
-**Status:** ready-for-agent
+**Status:** done (384e928)
 
 - [x] server: `tablo` türü; kolon, constraint, partition, foreign tablo, index, trigger ve açıklama satırlarını okur (ifade metinleri `pg_get_expr`, `pg_get_constraintdef`, `pg_get_partkeydef` ile).
 - [x] core: tablo DDL üreticisi (collation yalnızca tipin varsayılanından farklıysa; constraint sırası; partition ve foreign biçimleri; tırnak gerektiren tablo ve kolon adları).
