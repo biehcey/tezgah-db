@@ -1,5 +1,20 @@
 # Sürüm notları
 
+## 0.8.0
+
+### Terminal görünümü (açık ve koyu tema)
+
+- Arayüzün tamamı tek bir mono yazı ailesiyle yazılır (yüklüyse JetBrains Mono, yoksa sistemin mono fontu; hiçbir font indirilmez). Taban yazı 12 px.
+- Kontroller köşesiz; yalnızca noktalar ve haplar yuvarlak.
+- Daha yoğun: küçük düğmeler 22 px, normal düğmeler 24 px, sekme şeridi 28 px, gezgin satırları 21 px. Bu değerler WCAG 2.5.8'in 24 px tıklama hedefinin altında; 0.5'teki 24 px tabanının yerini bilerek alır.
+- Yeni renkler: açıkta sıcak kâğıt zemin ve koyu mürekkep, koyuda neredeyse siyah sıcak nötr; vurgu iki temada da amber. Seçim gezginde ve grid'de odaktayken amber tonunda. Sistem teması işletim sistemini izlemeye devam eder.
+- Birincil düğme amber dolgu üstünde koyu yazıyla; seçili çip, onay kutusu işareti ve tamamlama listesindeki seçili satır da öyle. prod kırmızısı ve üstündeki beyaz yazı değişmedi.
+- Sonuç grid'i zebra satırlı; başlık amber yazılı, hücre çizgileri daha hafif.
+- Konsol sekmeleri `[ ad ]` biçiminde; etkin sekme ve parantezleri amber.
+- Düğme etiketleri küçük harfle, uygulama adı ve klasör başlıkları büyük harf etiket olarak yazılır.
+- Durum çubuğunda hedef bölümü amber dolu; ortam rozeti (prod kırmızısı dahil) kendi renginde kalır.
+- Kontrast: iki temada metin ve SQL renkleri zeminlerde en az 4.5:1, girdi kenarları en az 3:1 (artık testle denetleniyor). Açık temada SQL tip renginin kenar zeminindeki düşük kontrastı düzeldi.
+
 ## 0.7.0
 
 ### Gezginde şema nesneleri
