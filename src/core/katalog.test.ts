@@ -19,6 +19,9 @@ const catalog = (iliskiler: CatalogRelation[], defaultSchema: string | null = 'p
   kullaniciTipleri: [],
   fonksiyonlar: [],
   fkler: [],
+  sequenceler: [],
+  indexler: [],
+  triggerlar: [],
 });
 
 describe('searchTables', () => {

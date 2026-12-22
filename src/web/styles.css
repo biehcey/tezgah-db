@@ -1418,10 +1418,47 @@ button.sema-ac:hover,
 }
 
 .agac-semalari,
+.agac-klasorleri,
 .agac-tablolari {
   margin: 0;
   padding: 0 0 0 var(--bosluk-16);
   list-style: none;
+}
+
+/* Şemanın altındaki nesne klasörü (Tablolar, Görünümler…): başlık ve sayı */
+.nesne-klasoru {
+  display: flex;
+  gap: var(--bosluk-4);
+  align-items: center;
+  width: 100%;
+  min-height: var(--agac-satiri);
+  padding: 0 var(--bosluk-8) 0 var(--bosluk-2);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: var(--yazi-13);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.nesne-klasoru:hover {
+  background: var(--hover);
+}
+
+.nesne-klasoru .klasor-ikonu {
+  color: var(--soluk);
+}
+
+.nesne-klasoru .sayi {
+  color: var(--soluk);
+  font-size: var(--yazi-12);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tablolar klasöründe bölümlü / foreign tablonun işareti */
+.nesne-isareti {
+  color: var(--soluk);
+  font-size: var(--yazi-12);
 }
 
 .sema-satiri > .dugum-satiri,
@@ -1484,6 +1521,33 @@ button.sema-ac:hover,
 
 .tablo-ikonu {
   color: var(--soluk);
+}
+
+/* Genişleyen tablo/view: açma oku satırın sol boşluğunda; satır tıklaması Tablo sekmesini açar. */
+.genisleyen-nesne {
+  position: relative;
+}
+
+.nesne-oku {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--bosluk-16);
+  height: var(--agac-satiri);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--soluk);
+  font-size: var(--yazi-11);
+}
+
+.nesne-oku:hover {
+  background: var(--basili);
 }
 
 .tablo-sayisi {
@@ -3055,6 +3119,31 @@ button.grid-kose:hover,
 
 .diyalog.ice-aktarma-sonucu {
   width: min(640px, calc(100vw - 32px));
+}
+
+/* DDL görünümü: geniş pencere, script editörünün temasıyla salt okunur metin. */
+.diyalog.ddl-gorunumu {
+  width: min(880px, calc(100vw - 32px));
+}
+
+.ddl-gorunumu .ddl-hedefi {
+  font-size: var(--yazi-13);
+  font-weight: normal;
+}
+
+.ddl-gorunumu .ddl-editoru {
+  height: min(60vh, 560px);
+  border: 1px solid var(--cizgi);
+  border-radius: var(--yaricap-kucuk);
+  overflow: hidden;
+}
+
+.ddl-gorunumu .ddl-notu {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--bosluk-8);
+  padding: var(--bosluk-12) 0;
 }
 
 .sonuc-listesi {

@@ -51,7 +51,7 @@ Tablo sekmesinde yapılmış ama henüz uygulanmamış hücre düzenlemesi, sat�
 _Avoid_: Taslak, dirty satır, pending edit
 
 **Katalog önbelleği**:
-Bir hedefin görünür şemalarındaki tablo, view ve kolonların (tipleri, PK'ları ve tahmini satır sayılarıyla), FK'lerin, fonksiyonların (imzaları ve açıklamalarıyla) ve tip adlarının sunucu belleğindeki kopyası; tamamlama, tablo listesi ve "INSERT olarak kopyala"nın tip adları bundan beslenir. Yalnızca kullanıcının o oturumdaki bir eylemiyle doldurulur; DDL'li script bitince ya da elle yenilenir.
+Bir hedefin görünür şemalarındaki tablo, view ve kolonların (tipleri, PK'ları ve tahmini satır sayılarıyla), FK'lerin, fonksiyonların (imzaları ve açıklamalarıyla), sequence, index ve trigger adlarının ve tip adlarının sunucu belleğindeki kopyası; tamamlama, gezgindeki Şema nesneleri ve "INSERT olarak kopyala"nın tip adları bundan beslenir. Nesnelerin DDL'ini tutmaz. Yalnızca kullanıcının o oturumdaki bir eylemiyle doldurulur; DDL'li script bitince ya da elle yenilenir.
 _Avoid_: Metadata, şema önbelleği, introspection
 
 **Tamamlama bağlamı**:
@@ -129,3 +129,11 @@ _Avoid_: Ayarlar (tek başına), config
 **Durum çubuğu**:
 Uygulamanın en altındaki, etkin sekmenin hedefini ve ortam rozetini, transaction durumunu (Hazır, Çalışıyor, Karar bekleniyor, Okuma açık, Bağlı değil), son çalıştırmanın süresi ile satır sayısını, grid seçiminin özetini (hücre sayısı; sayısal hücrelerde kesin toplam ve ortalama), Tablo sekmesinde tahmini satır ile bekleyen değişiklik sayısını, kısa geri bildirimleri, kısayol sayfası düğmesini ve sürümü gösteren tek satır. Salt görüntüdür; Yazma kilidi burada değildir.
 _Avoid_: Footer, alt bilgi, status bar
+
+**Şema nesnesi**:
+Gezginde bir şemanın altında türüne göre klasörlenen adlandırılmış nesne: tablo (bölümlü ve foreign dahil), görünüm, materialized view, fonksiyon (aggregate ve window dahil; her aşırı yükleme ayrı), prosedür, sequence; tablonun altında index ve trigger. Postgres'in kendi iç nesneleri (`pg_catalog`, FK'lerin iç trigger'ları) Şema nesnesi değildir. Gezginde yalnızca incelenir; oluşturulmaz, değiştirilmez.
+_Avoid_: Obje, öğe, veritabanı nesnesi
+
+**DDL görünümü**:
+Bir Şema nesnesinin tanımını (`CREATE …` metni) salt okunur gösteren pencere; metin her açılışta sunucudan okunur. Tablonun tanımı kolonları, constraint'leri, index'leri, trigger'ları ve açıklamaları kapsar; sahiplik, yetkiler ve policy'ler dahil değildir, yani tam bir yedek değildir. Metni düzenlemek için "Yeni konsolda aç" ile bir Sekmeye geçilir.
+_Avoid_: DDL sekmesi, script, kaynak kodu

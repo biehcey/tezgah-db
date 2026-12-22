@@ -6,6 +6,8 @@ import { selectionEntry, visibleSchemas } from '../core/veritabani-secimi';
 import type { SettingsStore } from './ayar-deposu';
 import { RAW_TYPES, TargetError, targetQueryError, type PoolManager } from './havuzlar';
 import { foreignKeysSql } from './katalog-fk';
+import { indexesSql, triggersSql } from './katalog-index-trigger';
+import { sequencesSql } from './katalog-sequence';
 import { json, methodNotAllowed, notFound } from './http';
 import { inList } from './sql-listesi';
 
@@ -49,7 +51,8 @@ const INTERNAL_TYPES = [
  * … operator" açıklamasını verir; kendi açıklaması olan (`array_append`, `||`) kalır.
  */
 const functionsSql = (schemas: readonly string[]) => `SELECT n.nspname AS sema, p.proname AS ad, p.prokind::text AS tur,
-    pg_get_function_arguments(p.oid) AS argumanlar, pg_get_function_result(p.oid) AS donus,
+    pg_get_function_arguments(p.oid) AS argumanlar, pg_get_function_identity_arguments(p.oid) AS kimlik_argumanlari,
+    pg_get_function_result(p.oid) AS donus,
     p.proretset::text AS kume, obj_description(p.oid, 'pg_proc') AS aciklama
   FROM pg_catalog.pg_proc p
   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
@@ -101,12 +104,17 @@ export function createCatalogCache({ pools }: CatalogCacheDeps) {
         const all = schemaRows.map((r) => r.ad!);
         const semalar = visibleSchemas(entry, all);
         const defaultSchema = schemaRows.find((r) => pgBool(r.varsayilan))?.ad ?? null;
-        const iliskiler = semalar.length > 0 ? await query(client, relationsSql(semalar)) : [];
+        /** Yalnızca görünür şemalardan okuyan sorgu: şema yoksa okunmaz (`IN ()` geçersizdir). */
+        const inSchemas = async (sql: (schemas: readonly string[]) => string) => (semalar.length > 0 ? query(client, sql(semalar)) : []);
+        const iliskiler = await inSchemas(relationsSql);
         const tipler = await query(client, typesSql(semalar));
         const fonksiyonlar = await query(client, functionsSql(semalar));
-        const fkler = semalar.length > 0 ? await query(client, foreignKeysSql(semalar)) : [];
+        const fkler = await inSchemas(foreignKeysSql);
+        const sequenceler = await inSchemas(sequencesSql);
+        const indexler = await inSchemas(indexesSql);
+        const triggerlar = await inSchemas(triggersSql);
         await client.query('COMMIT');
-        return buildCatalog({ semalar, defaultSchema, iliskiler, tipler, fonksiyonlar, fkler });
+        return buildCatalog({ semalar, defaultSchema, iliskiler, tipler, fonksiyonlar, fkler, sequenceler, indexler, triggerlar });
       } catch (err) {
         // Transaction açık kalmış olabilir: client pool'a dönmez.
         discard();

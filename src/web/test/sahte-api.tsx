@@ -18,6 +18,7 @@ import { emptyTabs, type SavedTabs } from '../../core/konsol-sekmeleri';
 import { ARAYUZ_TERCIHLERI_VARSAYILAN, type ArayuzTercihleri } from '../../core/arayuz-tercihleri';
 import type { HistoryEntry, HistoryQuery } from '../../core/gecmis-filtresi';
 import type { Catalog } from '../../core/katalog';
+import { NESNE_YOK, type DdlIstegi } from '../../core/ddl';
 import type { Volatility } from '../../core/kolon-ekle';
 import type { TablePageRequest, TablePageResponse } from '../../core/tablo-sayfasi';
 import { GridOlcumu } from '../grid/olcum';
@@ -50,6 +51,7 @@ export function createFakeApi(overrides: Partial<ApiClient> = {}): ApiClient {
     disconnect: missing('disconnect'),
     getCatalog: missing('getCatalog'),
     refreshCatalog: missing('refreshCatalog'),
+    readDdl: missing('readDdl'),
     readTablePage: missing('readTablePage'),
     functionVolatility: missing('functionVolatility'),
     openRunHistoryFolder: missing('openRunHistoryFolder'),
@@ -186,6 +188,13 @@ export interface FakeConnections {
   catalogs: Map<string, Catalog>;
   /** Katalog istekleri (`getir <bağlantı>/<veritabanı>`, `yenile …`), sırasıyla. */
   catalogRequests: string[];
+  /**
+   * DDL ucunun yanıtı (`<bağlantı>/<veritabanı>` ve istek); verilmezse nesne yok (`404 nesne-yok`).
+   * Fırlatırsa o hata döner.
+   */
+  ddl: (hedef: string, istek: DdlIstegi) => Promise<string | undefined>;
+  /** DDL istekleri, hedefiyle, sırasıyla. */
+  ddlRequests: ({ hedef: string } & DdlIstegi)[];
   /** Tablo sayfası istekleri, hedefiyle (`<bağlantı>/<veritabanı>`), sırasıyla. */
   tablePageRequests: ({ hedef: string } & TablePageRequest)[];
   /** Tablo sayfasının yanıtı; verilmezse istek reddedilir. */
@@ -198,7 +207,19 @@ export interface FakeConnections {
 
 /** Hiç ilişkisi olmayan katalog. */
 export function emptyCatalog(overrides: Partial<Catalog> = {}): Catalog {
-  return { defaultSchema: 'public', semalar: ['public'], iliskiler: [], tipler: {}, kullaniciTipleri: [], fonksiyonlar: [], fkler: [], ...overrides };
+  return {
+    defaultSchema: 'public',
+    semalar: ['public'],
+    iliskiler: [],
+    tipler: {},
+    kullaniciTipleri: [],
+    fonksiyonlar: [],
+    fkler: [],
+    sequenceler: [],
+    indexler: [],
+    triggerlar: [],
+    ...overrides,
+  };
 }
 
 export interface FakeServer {
@@ -252,6 +273,8 @@ export function createFakeConnections(
     historyRequests: [],
     catalogs: new Map(),
     catalogRequests: [],
+    ddl: async () => undefined,
+    ddlRequests: [],
     tablePageRequests: [],
     tablePage: () => Promise.reject(new Error('Sahte API: tablePage tanımlı değil')),
     volatility: {},
@@ -429,6 +452,13 @@ export function createFakeConnections(
       find(id);
       state.catalogRequests.push(`yenile ${id}/${database}`);
       return structuredClone(state.catalogs.get(`${id}/${database}`) ?? emptyCatalog());
+    },
+    async readDdl(id, database, istek) {
+      find(id);
+      state.ddlRequests.push({ hedef: `${id}/${database}`, ...structuredClone(istek) });
+      const ddl = await state.ddl(`${id}/${database}`, istek);
+      if (ddl === undefined) throw new ApiError(404, { hata: NESNE_YOK });
+      return { ddl };
     },
     async readTablePage(id, database, request) {
       find(id);
