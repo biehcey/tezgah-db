@@ -33,7 +33,7 @@ const editorTemasi = EditorView.theme({
   },
   '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
     background: 'var(--renk-vurgu)',
-    color: 'var(--metin-zit)',
+    color: 'var(--vurgu-zit)',
   },
 });
 

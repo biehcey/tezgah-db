@@ -24,62 +24,68 @@
   --yazi-16: 16px;
   --yazi-18: 18px;
 
-  /* Köşe yarıçapı */
-  --yaricap-kucuk: 4px;
-  --yaricap-orta: 6px;
-  --yaricap-buyuk: 8px;
+  /* Köşe yarıçapı: kontroller köşesiz; yalnızca nokta ve haplar tam yuvarlak. */
+  --yaricap-kucuk: 0;
+  --yaricap-orta: 0;
+  --yaricap-buyuk: 0;
   --yaricap-tam: 999px;
 
-  /* Fontlar */
-  --font-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /*
+   * Fontlar: arayüz de editör ve grid'le aynı mono ailedir (terminal dili). Hiçbir font indirilmez
+   * (açılışta dış bağlantı yok): yüklüyse JetBrains Mono, yoksa sistemin mono fontu.
+   */
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Cascadia Mono', 'SF Mono', SFMono-Regular, Menlo, Consolas, ui-monospace, monospace;
+  --font-ui: var(--font-mono);
 
   /* Temadan bağımsız renkler: prod kırmızısı her temada aynıdır. */
   --env-prod: #dc2626;
+  /* Prod kırmızısının üstündeki yazı. */
   --metin-zit: #ffffff;
+  /* Amber vurgu dolgusunun (birincil düğme, seçili çip, onay işareti) üstündeki yazı; her temada koyu. */
+  --vurgu-zit: #15110c;
 
-  /* Açık tema: 12 adımlı nötr ölçek (1–2 zemin, 3–5 yüzey/seçili, 6–8 kenar, 11–12 metin). */
-  --gri-1: #ffffff;
-  --gri-2: #f4f4f5;
-  --gri-3: #efeff1;
-  --gri-4: #eaeaed;
-  --gri-5: #e6e6e9;
-  --gri-6: #e4e4e7;
-  --gri-7: #d4d4d8;
-  --gri-8: #a1a1aa;
-  --gri-9: #8e8e96;
-  --gri-10: #7d7d86;
-  --gri-11: #63636b;
-  --gri-12: #18181b;
+  /* Açık tema: sıcak kâğıt zemin, koyu mürekkep; 12 adımlı nötr ölçek (1–2 zemin, 3–5 yüzey/seçili, 6–8 kenar, 11–12 metin). */
+  --gri-1: #fdfcf7;
+  --gri-2: #f6f3ed;
+  --gri-3: #f0ede5;
+  --gri-4: #e9e6dd;
+  --gri-5: #e1ded5;
+  --gri-6: #dbd7cd;
+  --gri-7: #c2bdb2;
+  --gri-8: #969287;
+  --gri-9: #848076;
+  --gri-10: #757168;
+  --gri-11: #5e5b52;
+  --gri-12: #1d1a14;
 
-  /* Açık tema: semantik renkler (kontrastlar: research_notes/arayuz_denetimi_2026-11.md §5.1) */
-  --renk-vurgu: #2563eb;
-  --renk-tehlike: #b91c1c;
-  --renk-uyari: #9a4a08;
-  --renk-basari: #146c34;
-  /* Birincil düğme zemini (beyaz yazı ≥ 4.5) ve bağlantı görünümlü metin. */
-  --renk-vurgu-dolu: #2563eb;
-  --renk-vurgu-metin: #2563eb;
+  /* Açık tema: semantik renkler (kontrastları styles.test.ts denetler). */
+  --renk-vurgu: #cf7b00;
+  --renk-tehlike: #be2323;
+  --renk-uyari: #945a00;
+  --renk-basari: #207029;
+  /* Birincil düğme zemini (üstünde --vurgu-zit) ve vurgulu metin (amber açık zeminde okunmaz: koyulaştırıldı). */
+  --renk-vurgu-dolu: #f5ae39;
+  --renk-vurgu-metin: #934f00;
   /* Girdi, onay kutusu ve filtre çerçevesi: zeminden ≥ 3:1 (WCAG 1.4.11). */
-  --renk-kenar-girdi: #8a8a93;
+  --renk-kenar-girdi: #8a867b;
   /* Durumlar: hover, basılı, odaktaki ve odak dışındaki seçim ayrı tonlar. */
   --renk-hover: var(--gri-4);
   --renk-basili: var(--gri-6);
-  --renk-secim-aktif: #dbe6fe;
+  --renk-secim-aktif: #f7daaa;
   --renk-secim-pasif: var(--gri-5);
   --odak-halkasi: var(--renk-vurgu);
   --perde-zemin: rgb(0 0 0 / 0.4);
   --golge-acilir: 0 8px 24px rgb(0 0 0 / 0.25);
-  --editor-secim: #d7e3fc;
+  --editor-secim: #f4d29b;
 
   /* Açık tema: SQL sözdizimi (src/web/ortak/sozdizimi.ts) */
-  --sozdizimi-anahtar: #770088;
-  --sozdizimi-dizge: #aa1111;
-  --sozdizimi-sayi: #116644;
-  --sozdizimi-sabit: #221199;
-  --sozdizimi-yorum: #8a5a00;
-  --sozdizimi-tip: #008855;
-  --sozdizimi-ad: #18181b;
+  --sozdizimi-anahtar: #994a00;
+  --sozdizimi-dizge: #207029;
+  --sozdizimi-sayi: #006a84;
+  --sozdizimi-sabit: #006a84;
+  --sozdizimi-yorum: #6f6c63;
+  --sozdizimi-tip: #8a3785;
+  --sozdizimi-ad: #1d1a14;
   --sozdizimi-gecersiz: #ff0000;
 
   /* Bileşenlerin kullandığı adlar; ölçeğe ve semantik renklere eşlenir. */
@@ -102,16 +108,19 @@
   --secim-aktif: var(--renk-secim-aktif);
   --secim-pasif: var(--renk-secim-pasif);
 
-  /* Kontrol yükseklikleri: küçük 24 (WCAG 2.5.8 hedef boyutu), normal 28; şeritler. */
-  --kontrol-24: 24px;
-  --kontrol-28: 28px;
-  --serit-sekme: 32px;
+  /*
+   * Kontrol yükseklikleri ve şeritler: terminal yoğunluğu. Küçük kontrol ve ağaç satırı WCAG 2.5.8'in
+   * 24 px hedefinin altında; bu yoğunluk bilerek seçildi (tema prototipi, D varyantı).
+   */
+  --kontrol-kucuk: 22px;
+  --kontrol-normal: 24px;
+  --serit-sekme: 28px;
   --serit-arac: 36px;
   --serit-durum: 24px;
-  --agac-satiri: 24px;
+  --agac-satiri: 21px;
 
   font-family: var(--font-ui);
-  font-size: var(--yazi-13);
+  font-size: var(--yazi-12);
 }
 
 :root[data-theme='acik'] {
@@ -121,72 +130,72 @@
 /* Koyu tema iki seçicide aynı değerlerle: sistem koyuysa (elle açık seçilmedikçe) ve elle koyu. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='acik']) {
-    --gri-1: #18181b;
-    --gri-2: #1f1f23;
-    --gri-3: #242428;
-    --gri-4: #29292e;
-    --gri-5: #2e2e33;
-    --gri-6: #333338;
-    --gri-7: #3f3f46;
-    --gri-8: #52525b;
-    --gri-9: #71717a;
-    --gri-10: #8b8b94;
-    --gri-11: #a1a1aa;
-    --gri-12: #e4e4e7;
-    --renk-vurgu: #3b82f6;
-    --renk-tehlike: #f87171;
-    --renk-uyari: #fbbf24;
-    --renk-basari: #4ade80;
-    --renk-vurgu-dolu: #2563eb;
-    --renk-vurgu-metin: #60a5fa;
-    --renk-kenar-girdi: #71717a;
-    --renk-secim-aktif: #1e3a6e;
+    --gri-1: #090807;
+    --gri-2: #0f0e0c;
+    --gri-3: #151411;
+    --gri-4: #1b1916;
+    --gri-5: #211f1b;
+    --gri-6: #282622;
+    --gri-7: #3a3832;
+    --gri-8: #5b5851;
+    --gri-9: #74716a;
+    --gri-10: #89867e;
+    --gri-11: #a19e96;
+    --gri-12: #e1ded5;
+    --renk-vurgu: #f5ae39;
+    --renk-tehlike: #fa6863;
+    --renk-uyari: #f0bb3b;
+    --renk-basari: #6ed274;
+    --renk-vurgu-dolu: #f5ae39;
+    --renk-vurgu-metin: #fcbe62;
+    --renk-kenar-girdi: #66635c;
+    --renk-secim-aktif: #523709;
     --perde-zemin: rgb(0 0 0 / 0.6);
     --golge-acilir: 0 8px 24px rgb(0 0 0 / 0.5);
-    --editor-secim: #264f78;
-    --sozdizimi-anahtar: #c792ea;
-    --sozdizimi-dizge: #f0a77a;
-    --sozdizimi-sayi: #8fd19e;
-    --sozdizimi-sabit: #79b8ff;
-    --sozdizimi-yorum: #8b949e;
-    --sozdizimi-tip: #5eead4;
-    --sozdizimi-ad: #93c5fd;
+    --editor-secim: #4a330f;
+    --sozdizimi-anahtar: #f5ae39;
+    --sozdizimi-dizge: #7acf7e;
+    --sozdizimi-sayi: #3aced6;
+    --sozdizimi-sabit: #3aced6;
+    --sozdizimi-yorum: #89867e;
+    --sozdizimi-tip: #ce9cd9;
+    --sozdizimi-ad: #dad7cf;
     --sozdizimi-gecersiz: #ff7b72;
     color-scheme: dark;
   }
 }
 
 :root[data-theme='koyu'] {
-  --gri-1: #18181b;
-  --gri-2: #1f1f23;
-  --gri-3: #242428;
-  --gri-4: #29292e;
-  --gri-5: #2e2e33;
-  --gri-6: #333338;
-  --gri-7: #3f3f46;
-  --gri-8: #52525b;
-  --gri-9: #71717a;
-  --gri-10: #8b8b94;
-  --gri-11: #a1a1aa;
-  --gri-12: #e4e4e7;
-  --renk-vurgu: #3b82f6;
-  --renk-tehlike: #f87171;
-  --renk-uyari: #fbbf24;
-  --renk-basari: #4ade80;
-  --renk-vurgu-dolu: #2563eb;
-  --renk-vurgu-metin: #60a5fa;
-  --renk-kenar-girdi: #71717a;
-  --renk-secim-aktif: #1e3a6e;
+  --gri-1: #090807;
+  --gri-2: #0f0e0c;
+  --gri-3: #151411;
+  --gri-4: #1b1916;
+  --gri-5: #211f1b;
+  --gri-6: #282622;
+  --gri-7: #3a3832;
+  --gri-8: #5b5851;
+  --gri-9: #74716a;
+  --gri-10: #89867e;
+  --gri-11: #a19e96;
+  --gri-12: #e1ded5;
+  --renk-vurgu: #f5ae39;
+  --renk-tehlike: #fa6863;
+  --renk-uyari: #f0bb3b;
+  --renk-basari: #6ed274;
+  --renk-vurgu-dolu: #f5ae39;
+  --renk-vurgu-metin: #fcbe62;
+  --renk-kenar-girdi: #66635c;
+  --renk-secim-aktif: #523709;
   --perde-zemin: rgb(0 0 0 / 0.6);
   --golge-acilir: 0 8px 24px rgb(0 0 0 / 0.5);
-  --editor-secim: #264f78;
-  --sozdizimi-anahtar: #c792ea;
-  --sozdizimi-dizge: #f0a77a;
-  --sozdizimi-sayi: #8fd19e;
-  --sozdizimi-sabit: #79b8ff;
-  --sozdizimi-yorum: #8b949e;
-  --sozdizimi-tip: #5eead4;
-  --sozdizimi-ad: #93c5fd;
+  --editor-secim: #4a330f;
+  --sozdizimi-anahtar: #f5ae39;
+  --sozdizimi-dizge: #7acf7e;
+  --sozdizimi-sayi: #3aced6;
+  --sozdizimi-sabit: #3aced6;
+  --sozdizimi-yorum: #89867e;
+  --sozdizimi-tip: #ce9cd9;
+  --sozdizimi-ad: #dad7cf;
   --sozdizimi-gecersiz: #ff7b72;
   color-scheme: dark;
 }
@@ -252,8 +261,15 @@ body,
 .kenar-baslik h1 {
   flex: 1;
   margin: 0;
-  padding: var(--bosluk-12) 0;
-  font-size: var(--yazi-16);
+  padding: var(--bosluk-8) 0;
+  color: var(--vurgu-metin);
+  font-size: var(--yazi-12);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.kenar-baslik h1::before {
+  content: '▌';
 }
 
 .baglantilar {
@@ -272,8 +288,7 @@ body,
   min-width: 0;
   height: var(--serit-durum);
   padding: 0 var(--bosluk-8) 0 var(--bosluk-12);
-  border-top: 1px solid var(--cizgi);
-  background: var(--kenar-zemin);
+  background: var(--gri-3);
   color: var(--soluk);
   font-size: var(--yazi-12);
   white-space: nowrap;
@@ -291,9 +306,23 @@ body,
 
 .durum-hedefi {
   display: inline-flex;
+  align-self: stretch;
   align-items: center;
   gap: var(--bosluk-6);
-  color: var(--metin);
+  padding: 0 var(--bosluk-12);
+  background: var(--vurgu-dolu);
+  color: var(--vurgu-zit);
+  font-weight: 700;
+}
+
+/* Hedef bölümü varken çubuğun sol kenarına dayanır. */
+.durum-cubugu:has(> .durum-hedefi) {
+  padding-left: 0;
+}
+
+/* Ortam rozeti kendi renginde kalır (prod kırmızısı dahil); yalnızca büyük harf. */
+.durum-hedefi .rozet {
+  text-transform: uppercase;
 }
 
 /* Karar bekleyen transaction gerçekten dikkat istiyor: tek öğede uyarı zemini (VS Code warningBackground). */
@@ -386,7 +415,7 @@ button:disabled {
   gap: var(--bosluk-6);
   align-items: center;
   justify-content: center;
-  min-height: var(--kontrol-28);
+  min-height: var(--kontrol-normal);
   padding: 0 var(--bosluk-12);
   border: 1px solid var(--gri-7);
   border-radius: var(--yaricap-orta);
@@ -394,6 +423,7 @@ button:disabled {
   color: var(--metin);
   font-size: var(--yazi-13);
   line-height: 18px;
+  text-transform: lowercase;
   white-space: nowrap;
 }
 
@@ -414,7 +444,8 @@ button:disabled {
 .dugme-birincil {
   border-color: var(--vurgu-dolu);
   background: var(--vurgu-dolu);
-  color: var(--metin-zit);
+  color: var(--vurgu-zit);
+  font-weight: 700;
 }
 
 .dugme-birincil:hover:not(:disabled) {
@@ -445,23 +476,23 @@ button:disabled {
 
 .dugme-kucuk {
   gap: var(--bosluk-4);
-  min-height: var(--kontrol-24);
+  min-height: var(--kontrol-kucuk);
   padding: 0 var(--bosluk-8);
   font-size: var(--yazi-12);
   line-height: 16px;
 }
 
 .dugme-ikon {
-  width: var(--kontrol-28);
-  height: var(--kontrol-28);
+  width: var(--kontrol-normal);
+  height: var(--kontrol-normal);
   padding: 0;
   font-size: var(--yazi-16);
 }
 
-/* Küçük ikon düğme 24×24: WCAG 2.5.8'in en küçük hedef boyutu. */
+/* Küçük ikon düğme: küçük kontrol yüksekliğinde kare. */
 .dugme-ikon.dugme-kucuk {
-  width: var(--kontrol-24);
-  height: var(--kontrol-24);
+  width: var(--kontrol-kucuk);
+  height: var(--kontrol-kucuk);
   font-size: var(--yazi-14);
 }
 
@@ -504,7 +535,7 @@ button:disabled {
   color: var(--uyari);
 }
 
-/* Sayaç: dolu zemin; yazı her temada zıt (açıkta beyaz, koyuda koyu). */
+/* Sayaç: dolu zemin; yazı zemin renginde (her temada zıt). */
 .rozet-sayi {
   border-color: var(--dikkat);
   background: var(--dikkat);
@@ -552,13 +583,13 @@ button:disabled {
   background: var(--vurgu);
 }
 
-/* İşaret: onay kutusunda tik, radyoda nokta; zıt renkte. */
+/* İşaret: onay kutusunda tik, radyoda nokta; vurgu dolgusunun zıttı renkte. */
 .secim-girdisi::before {
   content: '';
   width: 8px;
   height: 8px;
   transform: scale(0);
-  background: var(--metin-zit);
+  background: var(--vurgu-zit);
 }
 
 .secim-girdisi[type='checkbox']::before {
@@ -580,7 +611,7 @@ button:disabled {
 }
 
 .tarih-alani {
-  min-height: var(--kontrol-24);
+  min-height: var(--kontrol-kucuk);
   padding: var(--bosluk-2) var(--bosluk-6);
   border: 1px solid var(--kenar-girdi);
   border-radius: var(--yaricap-kucuk);
@@ -648,9 +679,11 @@ button:disabled {
   border-radius: 0;
   background: none;
   color: var(--soluk);
-  font-size: var(--yazi-12);
+  font-size: var(--yazi-11);
   font-weight: 600;
+  letter-spacing: 0.08em;
   text-align: left;
+  text-transform: uppercase;
 }
 
 .klasor-basligi .klasor-adi {
@@ -683,13 +716,14 @@ button:disabled {
   text-align: left;
 }
 
-/* Ağaç satırları: hover ayrı ton; seçim gezgin odaktayken mavi, değilken gri (JetBrains). */
+/* Ağaç satırları: hover ayrı ton; seçim gezgin odaktayken vurgu tonunda, değilken gri (JetBrains). */
 .baglanti-satiri:hover {
   background: var(--hover);
 }
 
 .baglanti-satiri[aria-current='true'] {
   background: var(--secim-pasif);
+  box-shadow: inset 2px 0 0 var(--vurgu);
 }
 
 .baglantilar:focus-within .baglanti-satiri[aria-current='true'] {
@@ -716,7 +750,6 @@ button:disabled {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -858,7 +891,7 @@ button:disabled {
 .cip.secili {
   border-color: var(--vurgu);
   background: var(--vurgu);
-  color: var(--metin-zit);
+  color: var(--vurgu-zit);
 }
 
 .cip:has(input:focus-visible) {
@@ -1352,7 +1385,7 @@ dialog.diyalog::backdrop {
   list-style: none;
 }
 
-/* Veritabanı, şema ve tablo satırları: hepsi 24 px, tek UI fontu 13 px; girinti seviye başına 16 px. */
+/* Veritabanı, şema ve tablo satırları: hepsi aynı satır yüksekliğinde (--agac-satiri), tek UI fontu; girinti seviye başına 16 px. */
 .veritabani-satiri > .dugum-satiri {
   min-height: var(--agac-satiri);
   padding: 0 var(--bosluk-8) 0 var(--bosluk-6);
@@ -1386,8 +1419,8 @@ dialog.diyalog::backdrop {
 }
 
 .yildiz {
-  min-width: var(--kontrol-24);
-  min-height: var(--kontrol-24);
+  min-width: var(--kontrol-kucuk);
+  min-height: var(--kontrol-kucuk);
   padding: 0;
   border: 0;
   border-radius: var(--yaricap-kucuk);
@@ -1401,8 +1434,8 @@ dialog.diyalog::backdrop {
 
 .sema-ac {
   flex: none;
-  width: var(--kontrol-24);
-  min-height: var(--kontrol-24);
+  width: var(--kontrol-kucuk);
+  min-height: var(--kontrol-kucuk);
   padding: 0;
   border: 0;
   border-radius: var(--yaricap-kucuk);
@@ -1490,8 +1523,8 @@ button.sema-ac:hover,
 }
 
 .sema-gorunurluk {
-  min-width: var(--kontrol-24);
-  min-height: var(--kontrol-24);
+  min-width: var(--kontrol-kucuk);
+  min-height: var(--kontrol-kucuk);
   padding: 0;
   border: 0;
   border-radius: var(--yaricap-kucuk);
@@ -1620,7 +1653,7 @@ button.sema-ac:hover,
 
 .konsol-sekmesi.aktif {
   background: var(--zemin);
-  color: var(--metin);
+  color: var(--vurgu-metin);
 }
 
 /* Şerit odakta değilken etkin sekmenin çizgisi gri (VS Code `tab.unfocusedActiveBorder`). */
@@ -1675,6 +1708,31 @@ button.sema-ac:hover,
   color: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Terminal sekmesi: ad köşeli parantez içinde; parantezler süs, okunmaz. */
+.konsol-sekmesi-adi::before,
+.konsol-sekmesi-adi::after {
+  color: var(--gri-8);
+}
+
+.konsol-sekmesi-adi::before {
+  content: '[' / '';
+}
+
+.konsol-sekmesi-adi::after {
+  content: ']' / '';
+}
+
+.konsol-sekmesi.aktif .konsol-sekmesi-adi::before,
+.konsol-sekmesi.aktif .konsol-sekmesi-adi::after {
+  color: var(--vurgu-metin);
+}
+
+/* Yazma açık prod sekmesi dolu kırmızı: parantezler de yazının renginde. */
+.konsol-sekmesi.yazma-acik .konsol-sekmesi-adi::before,
+.konsol-sekmesi.yazma-acik .konsol-sekmesi-adi::after {
+  color: inherit;
 }
 
 .konsol-sekmesi-adi:focus-visible {
@@ -1809,7 +1867,7 @@ button.sema-ac:hover,
   align-items: center;
   gap: var(--bosluk-6);
   min-width: 0;
-  min-height: var(--kontrol-28);
+  min-height: var(--kontrol-normal);
   padding: 0 var(--bosluk-4) 0 var(--bosluk-8);
   border-radius: var(--yaricap-orta);
   cursor: pointer;
@@ -2585,6 +2643,8 @@ button.sema-ac:hover,
   padding: 0 var(--bosluk-8);
   border-right: 1px solid var(--cizgi);
   border-bottom: 1px solid var(--gri-7);
+  background: var(--gri-3);
+  color: var(--vurgu-metin);
   font-weight: 600;
 }
 
@@ -2714,8 +2774,8 @@ button.grid-kose:hover,
   padding: 0 var(--bosluk-8);
   line-height: calc(var(--grid-satir) - 1px);
   overflow: hidden;
-  border-right: 1px solid var(--cizgi);
-  border-bottom: 1px solid var(--cizgi);
+  border-right: 1px solid var(--gri-4);
+  border-bottom: 1px solid var(--gri-4);
   text-overflow: ellipsis;
   white-space: pre;
   cursor: cell;
@@ -2737,12 +2797,20 @@ button.grid-kose:hover,
   text-align: right;
 }
 
-/* Üzerine gelinen satır; seçili ve değişen hücrenin yarı saydam rengi bunun üstüne biner. */
-.grid-veri-satiri:hover {
-  background: var(--gri-3);
+/*
+ * Zebra: satırlar sanal kaydırmayla yeniden kullanıldığından `:nth-child` değil `aria-rowindex`'in
+ * çiftliği (başlık 1, ilk veri satırı 2). Üzerine gelinen satır kuralı aynı özgüllükte, sonra gelir.
+ */
+.grid-veri-satiri:is([aria-rowindex$='0'], [aria-rowindex$='2'], [aria-rowindex$='4'], [aria-rowindex$='6'], [aria-rowindex$='8']) {
+  background: var(--kenar-zemin);
 }
 
-/* Seçim grid odaktayken mavi, odak başka yerdeyken gri (JetBrains aktif/pasif seçim). */
+/* Üzerine gelinen satır; seçili ve değişen hücrenin yarı saydam rengi bunun üstüne biner. */
+.grid-veri-satiri:hover {
+  background: var(--gri-4);
+}
+
+/* Seçim grid odaktayken vurgu tonunda, odak başka yerdeyken gri (JetBrains aktif/pasif seçim). */
 .grid-hucresi.secili {
   background: var(--secim-pasif);
 }

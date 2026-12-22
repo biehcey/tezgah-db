@@ -25,8 +25,36 @@ function kurallar(metin: string): Kural[] {
 const KURALLAR = kurallar(css);
 /** Token'ların tanımlandığı bloklar (`:root`, tema seçicileri). */
 const tokenBloku = (k: Kural) => k.secici.startsWith(':root');
-const TOKENLAR = new Map(KURALLAR.filter(tokenBloku).flatMap((k) => k.bildirimler.filter(([o]) => o.startsWith('--'))));
+/** Kuralların token (`--…`) bildirimleri, sırasıyla. */
+const tokenBildirimleri = (kurallar: Kural[]) => kurallar.flatMap((k) => k.bildirimler.filter(([o]) => o.startsWith('--')));
+const TOKENLAR = new Map(tokenBildirimleri(KURALLAR.filter(tokenBloku)));
 const KULLANIM = KURALLAR.filter((k) => !tokenBloku(k));
+
+/**
+ * Verilen token bloklarını sırayla uygulayıp (sonraki öncekini ezer) bir token'ın `var()` zincirini
+ * çözer; sonuç `#rrggbb` olmalı.
+ */
+function tokenDegeri(bloklar: string[]) {
+  const tablo = new Map(bloklar.flatMap((secici) => tokenBildirimleri(KURALLAR.filter((k) => k.secici === secici))));
+  return function coz(ad: string): string {
+    const d = tablo.get(ad);
+    if (d === undefined) throw new Error(`${ad} tanımlı değil`);
+    const zincir = /^var\((--[a-z0-9-]+)\)$/.exec(d);
+    if (zincir) return coz(zincir[1]!);
+    if (!/^#[0-9a-f]{6}$/i.test(d)) throw new Error(`${ad}: ${d} hex değil`);
+    return d;
+  };
+}
+
+/** WCAG 2.x kontrast oranı (göreli parlaklık). */
+function kontrast(a: string, b: string): number {
+  const parlaklik = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const [acik, koyu] = [parlaklik(a), parlaklik(b)].sort((x, y) => y - x);
+  return (acik! + 0.05) / (koyu! + 0.05);
+}
 
 /** `ozellik`e uyan ve değeri `uygun` olmayan bildirimler, okunur biçimde. */
 const ihlaller = (ozellik: RegExp, uygun: (deger: string) => boolean) =>
@@ -97,6 +125,64 @@ describe('stil dosyası token sözleşmesi', () => {
     expect(css).toMatch(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme='acik'\]\)/);
     const prodTanimlari = KURALLAR.filter(tokenBloku).filter((k) => k.bildirimler.some(([o]) => o === '--env-prod'));
     expect(prodTanimlari.map((k) => k.secici)).toEqual([':root']);
+  });
+
+  it('arayüz tek yazı ailesiyle (mono) yazılır', () => {
+    expect(TOKENLAR.get('--font-ui')).toBe('var(--font-mono)');
+  });
+
+  it('kontroller köşesizdir; yalnızca tam yuvarlak (nokta, hap) token\'ı kalır', () => {
+    expect(['--yaricap-kucuk', '--yaricap-orta', '--yaricap-buyuk'].map((ad) => TOKENLAR.get(ad))).toEqual(['0', '0', '0']);
+    expect(TOKENLAR.get('--yaricap-tam')).toBe('999px');
+  });
+
+  describe.each([
+    ['açık', [':root']],
+    ['koyu', [':root', ":root[data-theme='koyu']"]],
+  ])('%s temada kontrast (WCAG)', (_tema, bloklar) => {
+    const deger = tokenDegeri(bloklar);
+    const zeminler = ['--zemin', '--kenar-zemin'];
+    const metinler = ['--metin', '--soluk', '--vurgu-metin', '--uyari', '--dikkat', '--basarili'];
+    const sozdizimi = [...TOKENLAR.keys()].filter((ad) => ad.startsWith('--sozdizimi-') && ad !== '--sozdizimi-gecersiz');
+
+    it('metin ve sözdizimi renkleri zeminlerde en az 4.5:1', () => {
+      const dusuk = zeminler.flatMap((z) =>
+        [...metinler, ...sozdizimi].map((m) => [`${m} / ${z}`, kontrast(deger(m), deger(z))] as const).filter(([, o]) => o < 4.5),
+      );
+      expect(dusuk).toEqual([]);
+    });
+
+    it('grid başlığı ve durum çubuğu zemininde (--gri-3) metin en az 4.5:1', () => {
+      expect(['--metin', '--soluk', '--vurgu-metin'].map((m) => [m, kontrast(deger(m), deger('--gri-3'))] as const).filter(([, o]) => o < 4.5)).toEqual([]);
+    });
+
+    it('dolu vurgu ve prod kırmızısı üstündeki yazı en az 4.5:1, girdi kenarı zeminlerde en az 3:1', () => {
+      expect(['--vurgu-dolu', '--vurgu'].map((z) => kontrast(deger('--vurgu-zit'), deger(z))).filter((o) => o < 4.5)).toEqual([]);
+      expect(kontrast(deger('--metin-zit'), deger('--env-prod'))).toBeGreaterThanOrEqual(4.5);
+      expect(zeminler.map((z) => kontrast(deger('--kenar-girdi'), deger(z))).filter((o) => o < 3)).toEqual([]);
+    });
+  });
+
+  it('vurgu dolgusunun üstündeki yazı ve işaret --vurgu-zit kullanır', () => {
+    const vurguZeminli = KULLANIM.filter((k) =>
+      k.bildirimler.some(([o, d]) => o === 'background' && /^var\(--(vurgu|vurgu-dolu)\)$/.test(d)),
+    );
+    expect(vurguZeminli.length).toBeGreaterThan(0);
+    const yanlis = vurguZeminli
+      .map((k) => [k.secici, new Map(k.bildirimler).get('color')] as const)
+      .filter(([secici, renk]) => renk !== undefined && renk !== 'var(--vurgu-zit)' && !secici.includes('::'));
+    expect(yanlis).toEqual([]);
+    const isaret = KULLANIM.find((k) => k.secici === '.secim-girdisi::before');
+    expect(new Map(isaret?.bildirimler).get('background')).toBe('var(--vurgu-zit)');
+  });
+
+  it('sonuç grid\'i zebra satırlıdır; üzerine gelinen satır zebranın önüne geçer', () => {
+    const sira = (bul: (s: string) => boolean) => KULLANIM.findIndex((k) => bul(k.secici));
+    const zebra = sira((s) => s.startsWith('.grid-veri-satiri:is([aria-rowindex'));
+    const hover = sira((s) => s === '.grid-veri-satiri:hover');
+    expect(zebra).toBeGreaterThan(-1);
+    expect(new Map(KULLANIM[zebra]!.bildirimler).get('background')).toBe('var(--kenar-zemin)');
+    expect(hover).toBeGreaterThan(zebra);
   });
 
   it('Sorgu geçmişi çekmecesi akıştan çıkar (editörü daraltmaz); Durum çubuğu tek satırdır', () => {
